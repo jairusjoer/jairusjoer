@@ -19,6 +19,7 @@ const collection = await getPublishedPages(filter);
       <ListItem
         href={`/${entry.id}`}
         title={entry.data.title}
+        status={entry.data.status}
         meta={entry.data.date ? formatDateTime(entry.data.date) : undefined}
       />
     </li>

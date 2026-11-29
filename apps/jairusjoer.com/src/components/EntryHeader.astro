@@ -14,7 +14,7 @@ const hasSlot = Astro.slots.has('default');
 
 <header class:list={className}>
   <Heading class="not-prose text-heading">
-    {entry.data.status && <span class="text-accent">{entry.data.status}: </span>}
+    {entry.data.status && <span class="text-foreground-subtle">{entry.data.status}: </span>}
     {entry.data.title}
   </Heading>
 

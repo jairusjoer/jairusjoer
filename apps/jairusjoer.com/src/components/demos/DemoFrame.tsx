@@ -10,9 +10,9 @@ export default memo(function DemoFrame({ children, footer, links }: Props) {
   const hasLinks = links && Object.entries(links).length > 0;
 
   return (
-    <section className="not-prose rounded-outer bg-background-subtle relative space-y-1.5 overflow-hidden p-1.5">
+    <section className="not-prose rounded-outer relative overflow-hidden border">
       {hasLinks && (
-        <header className="absolute top-3 right-3 flex justify-end gap-1.5 font-medium">
+        <header className="absolute top-1.5 right-1.5 flex justify-end gap-1.5 font-medium">
           {Object.entries(links).map(([label, path]) => (
             <a
               key={label}
@@ -31,7 +31,7 @@ export default memo(function DemoFrame({ children, footer, links }: Props) {
         {children}
       </div>
 
-      {footer && <footer className="bg-background-subtle rounded-inner space-y-1.5 p-1.5">{footer}</footer>}
+      {footer && <footer className="bg-background-subtle rounded-inner m-1.5 p-3">{footer}</footer>}
     </section>
   );
 });

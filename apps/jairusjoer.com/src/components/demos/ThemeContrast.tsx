@@ -4,8 +4,11 @@ export default function ThemeContrast() {
   return (
     <DemoFrame
       footer={
-        <p className="p-1.5 text-center">
-          <em>Changing the theme colour will automatically apply an appropriate contrast color</em>
+        <p className="text-center">
+          <em>
+            Changing the theme colour will automatically apply an appropriate contrast using CSS'{' '}
+            <code>contrast-color()</code>
+          </em>
         </p>
       }
     >
