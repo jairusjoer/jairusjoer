@@ -116,7 +116,7 @@ Key content areas in `src/content`:
 - `links/`: link lists rendered from a JSON-backed collection
 - `legal.md`: legal notice
 
-MDX content can use the shared components from `src/components`, including the theme showcase components in `src/components/content`.
+MDX content can use the shared components from `src/components`, including the demo components in `src/components/demos`.
 
 ## Generated Output
 

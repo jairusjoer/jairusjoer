@@ -1,0 +1,26 @@
+---
+import { formatDateTime } from '@scripts/formatDateTime';
+import type { CollectionEntry } from 'astro:content';
+
+export interface Props {
+  class?: string;
+  entry: Pick<CollectionEntry<'pages'>, 'data'>;
+  heading?: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+}
+
+const { class: className, entry, heading: Heading = 'h2' } = Astro.props;
+const hasSlot = Astro.slots.has('default');
+---
+
+<header class:list={className}>
+  <Heading class="not-prose text-heading">
+    {entry.data.status && <span class="text-foreground-subtle">{entry.data.status}: </span>}
+    {entry.data.title}
+  </Heading>
+
+  {(hasSlot || entry.data?.description) && <div>{hasSlot ? <slot /> : <p>{entry.data.description}</p>}</div>}
+
+  {entry.data.date && <time class="block mt-6 tabular-nums">{formatDateTime(entry.data.date)}</time>}
+
+  <hr class="not-prose mt-6" />
+</header>

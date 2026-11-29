@@ -38,9 +38,12 @@ export default function ThemeControls({ className }: Props) {
   }, []);
 
   return (
-    <form className={`not-prose bg-background rounded-outer flex gap-1.5 border p-1.5 ${className ?? ''}`}>
+    <form
+      className={`not-prose bg-background rounded-outer flex gap-1.5 overflow-x-auto border p-1.5 whitespace-nowrap ${className ?? ''}`}
+    >
       <div className="rounded-inner bg-background-subtle flex gap-1.5 p-1.5">
         <input
+          className="shrink-0"
           id="color"
           type="color"
           value={theme.color}
