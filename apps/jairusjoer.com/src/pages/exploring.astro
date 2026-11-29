@@ -1,104 +1,86 @@
 ---
-import DotMatrix from '@components/content/DotMatrix.astro';
-import SuperMono from '@components/content/SuperMono.astro';
-import ThemeContrast from '@components/content/ThemeContrast';
-import ThemeControls from '@components/content/ThemeControls';
-import ThemePalette from '@components/content/ThemePalette';
-import Walrus from '@components/content/Walrus.astro';
-import type { Metadata } from '@components/PageMeta.astro';
-import Showcase from '@components/Showcase';
+import DotMatrix from '@components/demos/DotMatrix.astro';
+import SuperMono from '@components/demos/SuperMono.astro';
+import ThemeContrast from '@components/demos/ThemeContrast';
+import ThemeControls from '@components/demos/ThemeControls';
+import ThemePalette from '@components/demos/ThemePalette';
+import Walrus from '@components/demos/Walrus.astro';
+import EntryHeader from '@components/EntryHeader.astro';
 import PageLayout from '@layouts/PageLayout.astro';
 
-const metadata: Metadata = {
-  title: 'Exploring',
-  description: 'Experiments and other curiosities',
+const entry = {
+  data: {
+    title: 'Exploring',
+    description: 'Experiments and other curiosities',
+  },
 };
 ---
 
-<PageLayout {metadata}>
-  <h1 class="text-heading">{metadata.title}</h1>
-  <p>{metadata.description}</p>
-
-  <hr class="my-6" />
-
-  <!--
-  <h2 class="text-heading">Super Mono</h2>
-  <div class="prose">
+<PageLayout {entry}>
+  <EntryHeader
+    class="mt-24"
+    entry={{ data: { title: 'Super Mono' } }}
+  >
     <p>
-      I am currently exploring <em>another</em> update to this website that embraces the spirit of <a
-        href="https://owickstrom.github.io/the-monospace-web/">The Monospace Web</a
-      > and <a href="https://poolsuite.net/">Poolsuite</a>. I'd like it to focus more on micro-interactions while using
-      a reduced surface.
+      I explored an update to this website that embraced the spirit of{' '}
+      <a href="https://owickstrom.github.io/the-monospace-web/">The Monospace Web</a> and{' '}
+      <a href="https://poolsuite.net/">Poolsuite</a>; employing a letter-based spacing system and type animations.
     </p>
-  </div>
-  <div class="prose">
-    <Showcase>
-      <SuperMono />
-    </Showcase>
-  </div>
+  </EntryHeader>
 
-  <hr class="my-12" />
-  -->
+  <SuperMono />
 
-  <h2 class="text-heading">Walrus</h2>
-  <div class="prose">
+  <EntryHeader
+    class="mt-24"
+    entry={{ data: { title: 'Walrus' } }}
+  >
     <p>
       A small walrus whose eyes and whiskers follow your pointer, built with Anime.js animatables. Click it to squish
       it, and keep clicking to see how its mood changes.
     </p>
+  </EntryHeader>
 
-    <Showcase
-      links={{
-        Code: 'src/components/content/Walrus.astro',
-      }}
-    >
-      <Walrus />
-    </Showcase>
-  </div>
+  <Walrus />
 
-  <hr class="my-12" />
-
-  <h2 class="text-heading">Theme Contrast & Palette</h2>
-  <div class="prose">
+  <EntryHeader
+    class="mt-24"
+    entry={{ data: { title: 'Theme Contrast & Palette' } }}
+  >
     <p>
       While writing the post{' '}
       <a href="/writing/demonstrating-software-personalisation">Demonstrating Software Personalisation</a>, I built
       these theme components to offer a more interactive and explorable approach to the topic.
     </p>
-    <ThemeControls client:idle />
+  </EntryHeader>
 
-    <ThemeContrast client:idle />
+  <ThemeControls client:idle />
 
-    <ThemePalette client:idle />
-  </div>
+  <ThemeContrast client:idle />
 
-  <hr class="my-12" />
+  <ThemePalette client:idle />
 
-  <h2 class="text-heading">Dot Matrix</h2>
-  <div class="prose">
+  <EntryHeader
+    class="mt-24"
+    entry={{ data: { title: 'Dot Matrix' } }}
+  >
     <p>
       I've come to like Bungie's Marathon and its art style, which was surely assisted by the involvement of{' '}
       <a href="https://www.kurppahosk.com/work/bungie">Kurppa Hosk</a>, a design favourite of mine. What you see here is
       a customisable approximation of the game's loading animation.
     </p>
+  </EntryHeader>
 
-    <Showcase
-      links={{
-        Usage: 'src/pages/exploring.astro#L72-L141',
-        Code: 'src/components/content/DotMatrix.astro',
-      }}
-    >
-      <DotMatrix
-        config={{
-          grid: {
-            columns: 17,
-            rows: 17,
-            width: 224,
-            height: 224,
-            gap: 1,
-          },
-          patterns: [
-            `
+  <DotMatrix
+    config={{
+      grid: {
+        columns: 17,
+        rows: 17,
+        width: 224,
+        height: 224,
+        gap: 1,
+      },
+      patterns: [
+        `
           □□□□□□□□□□□□□□□□□
           □□□□□□□□□□□□□□□□□
           □□□□□□□■■■□□□□□□□
@@ -117,7 +99,7 @@ const metadata: Metadata = {
           □□□□□□□□□□□□□□□□□
           □□□□□□□□□□□□□□□□□
           `,
-            `
+        `
           □□□□□□□□□□□□□□□□□
           □□□□□□□■■■□□□□□□□
           □□□□□□□■□■□□□□□□□
@@ -136,7 +118,7 @@ const metadata: Metadata = {
           □□□□□□□■■■□□□□□□□
           □□□□□□□□□□□□□□□□□
           `,
-            `
+        `
           □□□□□□■□□□■□□□□□□
           □□□□□□■□□□■□□□□□□
           ■□□■■□□■□■□□■■□□■
@@ -155,9 +137,7 @@ const metadata: Metadata = {
           □□□□■□□□□□□□■□□□□
           □□□□■□□□□□□□■□□□□
           `,
-          ],
-        }}
-      />
-    </Showcase>
-  </div>
+      ],
+    }}
+  />
 </PageLayout>

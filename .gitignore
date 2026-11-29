@@ -36,6 +36,7 @@ testem.log
 /typings
 *.env*
 !.env.example
+.playwright-cli
 
 # System Files
 .DS_Store

@@ -1,4 +1,4 @@
-import Showcase from '@components/Showcase';
+import DemoFrame from '@components/demos/DemoFrame';
 import { useStore } from '@nanostores/react';
 import { $theme } from '@stores/content/themeStore';
 import { useMemo, type CSSProperties } from 'react';
@@ -31,11 +31,11 @@ export default function ThemePalette() {
   }, [appliedTheme]);
 
   return (
-    <Showcase
-      links={{ Code: 'src/components/content/ThemePalette.tsx' }}
+    <DemoFrame
+      links={{ Code: 'src/components/demos/ThemePalette.tsx' }}
       footer={
         <pre
-          className="overflow-x-auto p-3"
+          className="overflow-x-auto"
           role="region"
           aria-label="Generated CSS custom properties"
           tabIndex={0}
@@ -60,7 +60,7 @@ export default function ThemePalette() {
           </div>
         ))}
       </div>
-    </Showcase>
+    </DemoFrame>
   );
 }
 

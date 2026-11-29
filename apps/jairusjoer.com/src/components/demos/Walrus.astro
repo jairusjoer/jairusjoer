@@ -1,22 +1,29 @@
 ---
+import DemoFrame from '@components/demos/DemoFrame';
 ---
 
-<button
-  type="button"
-  class="walrus"
-  aria-label="Squish the walrus"
+<DemoFrame
+  links={{
+    Code: 'src/components/demos/Walrus.astro',
+  }}
 >
-  <span class="walrus-eye is-left">
-    <span class="walrus-pupil"></span>
-  </span>
-  <span class="walrus-eye is-right">
-    <span class="walrus-pupil"></span>
-  </span>
-  <span class="walrus-whiskers">
-    <span class="walrus-whisker is-left"></span>
-    <span class="walrus-whisker is-right"></span>
-  </span>
-</button>
+  <button
+    type="button"
+    class="walrus"
+    aria-label="Squish the walrus"
+  >
+    <span class="walrus-eye is-left">
+      <span class="walrus-pupil"></span>
+    </span>
+    <span class="walrus-eye is-right">
+      <span class="walrus-pupil"></span>
+    </span>
+    <span class="walrus-whiskers">
+      <span class="walrus-whisker is-left"></span>
+      <span class="walrus-whisker is-right"></span>
+    </span>
+  </button>
+</DemoFrame>
 
 <style>
   .walrus {
@@ -32,6 +39,7 @@
     height: calc(6 * var(--base));
     padding: 0;
     position: relative;
+    touch-action: manipulation;
     width: calc(8 * var(--base));
   }
 

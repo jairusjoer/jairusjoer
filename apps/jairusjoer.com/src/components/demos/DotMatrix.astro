@@ -1,4 +1,6 @@
 ---
+import DemoFrame from '@components/demos/DemoFrame';
+
 export interface Props {
   config: {
     grid: {
@@ -24,17 +26,24 @@ const createFrame = (pattern: string) => {
 const frames = config.patterns.map(createFrame);
 ---
 
-<svg
-  class="dot-matrix block shrink-0"
-  width={config.grid.width}
-  height={config.grid.height}
-  viewBox={`0 0 ${config.grid.width} ${config.grid.height}`}
-  preserveAspectRatio="xMidYMid meet"
-  shape-rendering="crispEdges"
-  aria-hidden="true"
-  data-frames={JSON.stringify(frames)}
-  data-grid={JSON.stringify(config.grid)}
-></svg>
+<DemoFrame
+  links={{
+    Usage: 'src/pages/exploring.astro',
+    Code: 'src/components/demos/DotMatrix.astro',
+  }}
+>
+  <svg
+    class="dot-matrix block shrink-0"
+    width={config.grid.width}
+    height={config.grid.height}
+    viewBox={`0 0 ${config.grid.width} ${config.grid.height}`}
+    preserveAspectRatio="xMidYMid meet"
+    shape-rendering="crispEdges"
+    aria-hidden="true"
+    data-frames={JSON.stringify(frames)}
+    data-grid={JSON.stringify(config.grid)}
+  ></svg>
+</DemoFrame>
 
 <style is:global>
   .dot-matrix__dot {

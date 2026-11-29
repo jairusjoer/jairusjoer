@@ -1,16 +1,14 @@
 ---
 import '@styles/global.css';
-import PageMeta, { type Metadata } from '@components/PageMeta.astro';
+import HeadMeta from '@components/HeadMeta.astro';
 import { page } from '@config';
 import { Font, Image } from 'astro:assets';
 
-export interface Props {
-  metadata?: Metadata;
-}
-
-const metadata: Metadata = {
-  title: 'Open Graph Image',
-  description: 'Dynamically generated Open Graph image for social media sharing.',
+const entry = {
+  data: {
+    title: 'Open Graph Image',
+    description: 'Dynamically generated Open Graph image for social media sharing.',
+  },
 };
 ---
 
@@ -19,7 +17,7 @@ const metadata: Metadata = {
   class="text-default bg-background text-foreground-subtle overflow-hidden text-pretty antialiased scheme-dark"
 >
   <head>
-    <PageMeta {metadata} />
+    <HeadMeta {entry} />
     <Font cssVariable="--font-sans" />
     <Font cssVariable="--font-mono" />
   </head>

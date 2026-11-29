@@ -152,7 +152,7 @@
         font-family: var(--font-mono);
         tab-size: 2;
         direction: ltr;
-        border-radius: var(--radius-inner);
+        border-radius: var(--radius-outer);
         padding: calc(var(--prose-flow) * 0.5);
         overflow-x: auto;
       }
