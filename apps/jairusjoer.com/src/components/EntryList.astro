@@ -1,7 +1,7 @@
 ---
+import ListItem from '@components/ListItem.astro';
 import { formatDateTime } from '@scripts/formatDateTime';
 import { getPublishedPages } from '@scripts/getPublishedPages';
-import PageItem from './PageItem.astro';
 
 export interface Props {
   class?: string;
@@ -16,7 +16,7 @@ const collection = await getPublishedPages(filter);
 <ul class:list={['not-prose space-y-3', className]}>
   {collection.map((entry) => (
     <li>
-      <PageItem
+      <ListItem
         href={`/${entry.id}`}
         title={entry.data.title}
         meta={entry.data.date ? formatDateTime(entry.data.date) : undefined}

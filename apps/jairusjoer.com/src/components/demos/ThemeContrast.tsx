@@ -1,8 +1,8 @@
-import Showcase from '@components/Showcase';
+import DemoFrame from '@components/demos/DemoFrame';
 
 export default function ThemeContrast() {
   return (
-    <Showcase
+    <DemoFrame
       footer={
         <p className="p-1.5 text-center">
           <em>Changing the theme colour will automatically apply an appropriate contrast color</em>
@@ -20,6 +20,6 @@ export default function ThemeContrast() {
           <span style={{ color: 'var(--color-theme-raw)' }}>Aa</span>
         </div>
       </div>
-    </Showcase>
+    </DemoFrame>
   );
 }

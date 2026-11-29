@@ -1,7 +1,7 @@
 ---
+import ListItem from '@components/ListItem.astro';
 import { Image } from 'astro:assets';
 import { getCollection } from 'astro:content';
-import PageItem from './PageItem.astro';
 
 const collection = (await getCollection('books')).sort((a, b) => b.data.date.getTime() - a.data.date.getTime());
 ---
@@ -18,7 +18,7 @@ const collection = (await getCollection('books')).sort((a, b) => b.data.date.get
             height={144}
           />
         )}
-        <PageItem
+        <ListItem
           wrap={false}
           title={book.id}
           meta={book.author}

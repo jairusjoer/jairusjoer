@@ -1,6 +1,7 @@
 ---
+import ListItem from '@components/ListItem.astro';
 import experiences from '@data/experiences';
-import PageItem from './PageItem.astro';
+import EntryHeader from './EntryHeader.astro';
 
 export interface Props {
   class?: string;
@@ -9,15 +10,14 @@ export interface Props {
 const { class: className } = Astro.props;
 ---
 
-<div class:list={['space-y-24', className]}>
+<div class:list={['not-prose space-y-24', className]}>
   {Object.entries(experiences).map(([sectionTitle, sectionData]) => (
     <section class="space-y-6">
-      <h2 class="text-heading">{sectionTitle}</h2>
-      <hr />
+      <EntryHeader entry={{ data: { title: sectionTitle } }} />
       <ul class="space-y-3">
         {Object.entries(sectionData).map(([entryTitle, entryData]) => (
           <li>
-            <PageItem title={entryTitle} />
+            <ListItem title={entryTitle} />
             <ul>
               {Object.entries(entryData).map(([itemTitle, itemMeta]) => (
                 <li class="flex justify-between max-sm:flex-col">
