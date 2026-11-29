@@ -16,7 +16,7 @@ function current(path: string) {
 ---
 
 {links && (
-  <nav class:list={['page-navigation', 'w-full print:hidden', className]}>
+  <nav class:list={['site-navigation', 'w-full print:hidden', className]}>
     <ul class="flex flex-wrap items-center gap-1.5 font-medium">
       <slot />
       {Object.entries(links).map(([title, href]) => (
@@ -45,7 +45,7 @@ function current(path: string) {
   const { matches: prefersReducedMotion } = window.matchMedia('(prefers-reduced-motion: reduce)');
 
   if (!prefersReducedMotion) {
-    const $lists = document.querySelectorAll<HTMLUListElement>('.page-navigation ul');
+    const $lists = document.querySelectorAll<HTMLUListElement>('.site-navigation ul');
 
     for (const $list of $lists) {
       const layout = createLayout($list);

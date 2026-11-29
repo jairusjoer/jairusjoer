@@ -1,20 +1,14 @@
 ---
 import { page } from '@config';
 import { getImage } from 'astro:assets';
-
-export interface Metadata {
-  title: string;
-  description?: string;
-  id?: string;
-  image?: ImageMetadata;
-  status?: string;
-}
+import type { CollectionEntry } from 'astro:content';
 
 export interface Props {
-  metadata?: Metadata;
+  entry: Pick<CollectionEntry<'pages'>, 'data'> & { id?: string };
 }
 
-const { title, description = page.description, id, image, status } = Astro.props.metadata ?? {};
+const { id, data } = Astro.props.entry;
+const { title, description = page.description, image, status } = data;
 
 const titleTemplate = title === page.title ? page.title : `${title} • ${page.title}`;
 
