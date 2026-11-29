@@ -43,7 +43,10 @@ const { entry } = Astro.props;
           />
         </header>
         <main class="prose my-24 w-full">
-          <EntryHeader {entry} />
+          <EntryHeader
+            {entry}
+            heading="h1"
+          />
           <slot />
         </main>
         <SiteFooter />

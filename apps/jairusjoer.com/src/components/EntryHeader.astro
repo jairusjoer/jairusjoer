@@ -12,7 +12,7 @@ const { class: className, entry, heading: Heading = 'h2' } = Astro.props;
 const hasSlot = Astro.slots.has('default');
 ---
 
-<header class:list={[, className]}>
+<header class:list={className}>
   <Heading class="not-prose text-heading">
     {entry.data.status && <span class="text-accent">{entry.data.status}: </span>}
     {entry.data.title}
