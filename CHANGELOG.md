@@ -1,3 +1,14 @@
+## 0.0.10 (2026-11-30)
+
+### 🩹 Fixes
+
+- **jairusjoer.com:** point showcase links at the monorepo app path ([842d064](https://github.com/jairusjoer/jairusjoer/commit/842d064))
+- **jairusjoer.com:** adjust incorrect date ([a4e3d98](https://github.com/jairusjoer/jairusjoer/commit/a4e3d98))
+
+### ❤️ Thank You
+
+- Jairus 'JJ' Joer
+
 ## 0.0.9 (2026-11-27)
 
 ### 🚀 Features
