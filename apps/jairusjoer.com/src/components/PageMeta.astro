@@ -1,20 +1,22 @@
 ---
-import { page } from '@config';
+import { site } from '@config';
 import { getImage } from 'astro:assets';
 import type { CollectionEntry } from 'astro:content';
 
 export interface Props {
-  entry: Pick<CollectionEntry<'pages'>, 'data'> & { id?: string };
+  page: Pick<CollectionEntry<'pages'>, 'id'> & {
+    data: Pick<CollectionEntry<'pages'>['data'], 'title'> & Partial<CollectionEntry<'pages'>['data']>;
+  };
 }
 
-const { id, data } = Astro.props.entry;
-const { title, description = page.description, image, status } = data;
+const { page } = Astro.props;
+const { title, description = site.description, image, status } = page.data;
 
-const titleTemplate = title === page.title ? page.title : `${title} • ${page.title}`;
+const titleTemplate = title === site.title ? site.title : `${title} • ${site.title}`;
 
 const getURL = (path: string) => String(new URL(path, Astro.site));
 
-const pageImage = image ? getURL(image.src) : getURL(`og/${id ?? 'index'}.png`);
+const pageImage = image ? getURL(image.src) : getURL(`og/${page.id ?? 'index'}.png`);
 ---
 
 <meta charset="utf-8" />
@@ -36,20 +38,20 @@ const pageImage = image ? getURL(image.src) : getURL(`og/${id ?? 'index'}.png`);
 <link
   rel="alternate"
   type="application/rss+xml"
-  title={page.title}
+  title={site.title}
   href={new URL('rss.xml', Astro.site)}
 />
 
-{page?.image && (
+{site?.image && (
   <>
     <link
       rel="icon"
-      href={(await getImage({ src: await page.image(), width: 48, height: 48, format: 'png' })).src}
+      href={(await getImage({ src: await site.image(), width: 48, height: 48, format: 'png' })).src}
       sizes="48x48"
     />
     <link
       rel="apple-touch-icon"
-      href={(await getImage({ src: await page.image(), width: 180, height: 180, format: 'png' })).src}
+      href={(await getImage({ src: await site.image(), width: 180, height: 180, format: 'png' })).src}
     />
   </>
 )}
@@ -116,11 +118,11 @@ const pageImage = image ? getURL(image.src) : getURL(`og/${id ?? 'index'}.png`);
 />
 <meta
   property="og:site_name"
-  content={page.title}
+  content={site.title}
 />
 <meta
   property="og:locale"
-  content={page.locale}
+  content={site.locale}
 />
 <meta
   name="twitter:card"

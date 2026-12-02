@@ -1,6 +1,6 @@
-import { page } from '@config';
+import { site } from '@config';
 
-const formatter = new Intl.DateTimeFormat(page.locale, page?.datetime);
+const formatter = new Intl.DateTimeFormat(site.locale, site?.datetime);
 
 export function formatDateTime(date: Date) {
   return formatter.format(date);

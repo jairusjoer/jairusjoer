@@ -1,4 +1,4 @@
-export interface PageConfig {
+export interface SiteConfig {
   datetime: Intl.DateTimeFormatOptions;
   description: string;
   footer?: {
@@ -12,7 +12,7 @@ export interface PageConfig {
   url: string;
 }
 
-export const page: PageConfig = {
+export const site: SiteConfig = {
   url: 'https://jairusjoer.com',
   image: async () => (await import('./assets/image.png')).default,
   title: 'Jairus Joer',
