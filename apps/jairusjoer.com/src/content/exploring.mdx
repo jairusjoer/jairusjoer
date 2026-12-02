@@ -3,7 +3,6 @@ title: 'Exploring'
 description: 'Experiments and other curiosities'
 ---
 
-import ContentHeader from '@components/ContentHeader.astro';
 import DotMatrix from '@components/demos/DotMatrix.astro';
 import SuperMono from '@components/demos/SuperMono.astro';
 import ThemeContrast from '@components/demos/ThemeContrast';
@@ -11,31 +10,26 @@ import ThemeControls from '@components/demos/ThemeControls';
 import ThemePalette from '@components/demos/ThemePalette';
 import Walrus from '@components/demos/Walrus.astro';
 
-<ContentHeader page={{ data: { title: 'Super Mono' } }}>
-  I explored an update to this website that embraced the spirit of [The Monospace
-  Web](https://owickstrom.github.io/the-monospace-web/) and [Poolsuite](https://poolsuite.net/); employing a
-  letter-based spacing system and type animations.
-</ContentHeader>
+**Super Mono**<br/>
+I explored an update to this website that embraced the spirit of [The Monospace
+Web](https://owickstrom.github.io/the-monospace-web/) and [Poolsuite](https://poolsuite.net/); employing a
+letter-based spacing system and type animations.
 
 <SuperMono />
 
-<ContentHeader
-  class="mt-24"
-  page={{ data: { title: 'Walrus' } }}
->
-  A small walrus whose eyes and whiskers follow your pointer, built with Anime.js animatables. Click it to squish it,
-  and keep clicking to see how its mood changes.
-</ContentHeader>
+---
+
+**Walrus**<br/>
+A small walrus whose eyes and whiskers follow your pointer, built with Anime.js animatables. Click it to squish it,
+and keep clicking to see how its mood changes.
 
 <Walrus />
 
-<ContentHeader
-  class="mt-24"
-  page={{ data: { title: 'Theme Contrast & Palette' } }}
->
-  While writing the post [Demonstrating Software Personalisation](/writing/demonstrating-software-personalisation), I
-  built these theme components to offer a more interactive and explorable approach to the topic.
-</ContentHeader>
+---
+
+**Theme Contrast & Palette**<br/>
+While writing the post [Demonstrating Software Personalisation](/writing/demonstrating-software-personalisation), I
+built these theme components to offer a more interactive and explorable approach to the topic.
 
 <ThemeControls client:idle />
 
@@ -43,14 +37,12 @@ import Walrus from '@components/demos/Walrus.astro';
 
 <ThemePalette client:idle />
 
-<ContentHeader
-  class="mt-24"
-  page={{ data: { title: 'Dot Matrix' } }}
->
-  I've come to like Bungie's Marathon and its art style, which was surely assisted by the involvement of [Kurppa
-  Hosk](https://www.kurppahosk.com/work/bungie), a design favourite of mine. What you see here is a customisable
-  approximation of the game's loading animation.
-</ContentHeader>
+---
+
+**Dot Matrix**<br/>
+I've come to like Bungie's Marathon and its art style, which was surely assisted by the involvement of [Kurppa
+Hosk](https://www.kurppahosk.com/work/bungie), a design favourite of mine. What you see here is a customisable
+approximation of the game's loading animation.
 
 <DotMatrix
   config={{

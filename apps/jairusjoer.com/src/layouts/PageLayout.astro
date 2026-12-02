@@ -3,7 +3,7 @@ import '@styles/global.css';
 import ContentHeader from '@components/ContentHeader.astro';
 import PageMeta from '@components/PageMeta.astro';
 import SiteFooter from '@components/SiteFooter.astro';
-import SiteIntro from '@components/SiteIntro.astro';
+import SiteHeader from '@components/SiteHeader.astro';
 import SiteNavigation from '@components/SiteNavigation.astro';
 import { site } from '@config';
 import { Font } from 'astro:assets';
@@ -36,7 +36,7 @@ const { page } = Astro.props;
     >
       <div class="mx-auto flex min-h-dvh w-full max-w-prose flex-col items-start py-24 print:ml-0 print:max-w-none print:py-0">
         <header>
-          <SiteIntro />
+          <SiteHeader />
           <SiteNavigation
             class="mt-6"
             links={site.navigation}
