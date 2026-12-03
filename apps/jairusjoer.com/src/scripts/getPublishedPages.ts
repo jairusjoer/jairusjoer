@@ -3,7 +3,7 @@ import { isPublished } from './isPublished';
 
 export async function getPublishedPages(filter?: string): Promise<CollectionEntry<'pages'>[]> {
   let collection = await getCollection('pages', ({ id }) => {
-    if (id.endsWith('index')) return false;
+    if (id === 'index' || id.endsWith('/index')) return false;
     return filter ? id.startsWith(filter.toLowerCase()) : true;
   });
 

@@ -1,23 +1,24 @@
 ---
 import '@styles/global.css';
-import HeadMeta from '@components/HeadMeta.astro';
-import { page } from '@config';
+import PageMeta from '@components/PageMeta.astro';
+import { site } from '@config';
 import { Font, Image } from 'astro:assets';
 
-const entry = {
+const page = {
+  id: 'open-graph',
   data: {
     title: 'Open Graph Image',
     description: 'Dynamically generated Open Graph image for social media sharing.',
   },
-};
+} as const;
 ---
 
 <html
-  lang={page.locale.slice(0, 2)}
+  lang={site.locale.slice(0, 2)}
   class="text-default bg-background text-foreground-subtle overflow-hidden text-pretty antialiased scheme-dark"
 >
   <head>
-    <HeadMeta {entry} />
+    <PageMeta {page} />
     <Font cssVariable="--font-sans" />
     <Font cssVariable="--font-mono" />
   </head>
@@ -25,21 +26,23 @@ const entry = {
     <div class="open-graph border-accent relative flex h-157.5 w-300 flex-col border-l-24 px-12 py-18">
       <div class="bg-accent absolute top-0 right-0 h-[50dvh] w-[50dvw] translate-x-1/2 -translate-y-1/2 rounded-[50%] blur-[25dvw]"></div>
       <header class="isolate flex gap-4">
-        {page?.image && (
+        {site?.image && (
           <Image
-            src={await page.image()}
-            alt={page.title}
+            src={await site.image()}
+            alt={site.title}
             width={72}
             height={72}
             class="object-cover"
           />
         )}
         <div class="text-2xl leading-normal">
-          <p class="text-heading">{page.title}</p>
-          <p>{page.description}</p>
+          <p class="text-heading">{site.title}</p>
+          <p>{site.description}</p>
         </div>
       </header>
-      <h1 class="open-graph-title text-heading isolate mt-auto text-7xl leading-[1.125] text-balance">{page.title}</h1>
+      {/* Title is filled client-side from ?title= */}
+      {/* eslint-disable-next-line astro/jsx-a11y/heading-has-content */}
+      <h1 class="open-graph-title text-heading isolate mt-auto text-7xl leading-[1.125] text-balance"></h1>
     </div>
   </body>
 </html>

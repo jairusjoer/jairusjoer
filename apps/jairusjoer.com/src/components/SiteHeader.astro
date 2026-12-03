@@ -1,0 +1,17 @@
+---
+import { site } from '@config';
+import { Image } from 'astro:assets';
+---
+
+{site.image && (
+  <Image
+    class="mb-6 size-12"
+    src={await site.image()}
+    alt=""
+    width={144}
+    height={144}
+  />
+)}
+
+<p class="text-heading">{site.title}</p>
+<p>{site.description}</p>

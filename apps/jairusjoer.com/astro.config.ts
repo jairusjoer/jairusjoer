@@ -4,7 +4,7 @@ import sitemap from '@astrojs/sitemap';
 import { ensureCodeContrast } from '@scripts/ensureCodeContrast';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig, fontProviders } from 'astro/config';
-import { page } from './src/config';
+import { site } from './src/config';
 
 // https://astro.build/config
 export default defineConfig({
@@ -41,7 +41,9 @@ export default defineConfig({
     prefetchAll: true,
   },
 
-  site: page.url,
+  site: site.url,
+
+  trailingSlash: 'always',
 
   vite: {
     plugins: [tailwindcss()],
