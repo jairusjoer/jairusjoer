@@ -4,7 +4,7 @@ description: 'How a web-native, local-first, federated stack can transform the c
 date: 2026-02-19
 ---
 
-At the end of 2025, I wrote _[About Personal Software](/writing/about-personal-software)_, in which I explored how human taste and identity dictate quality in an <abbr title="Artificial Intelligence">AI</abbr>-driven landscape and sketched a personal vision for the future of software development. This post builds on the philosophical groundwork laid in that one.
+At the end of 2025, I wrote _[About Personal Software](/writing/about-personal-software/)_, in which I explored how human taste and identity dictate quality in an <abbr title="Artificial Intelligence">AI</abbr>-driven landscape and sketched a personal vision for the future of software development. This post builds on the philosophical groundwork laid in that one.
 
 Since then, I have rediscovered Tauri[^tauri] and used it to iterate on cross-platform prototypes with a single web-native codebase. This process has clarified my vision: web primitives are now sufficient in many areas, making the browser a more democratic home for software than app stores.
 
@@ -14,7 +14,7 @@ Throughout January, I researched and refined this vision into a simple statement
 
 ## Software Demands Web Resilience
 
-In _[About Personal Software](/writing/about-personal-software)_, I argued that as AI collapses the cost and complexity of writing functional code, taste (and, to a certain extent, identity) becomes the key differentiator. But taste cannot flourish on a brittle foundation. Software needs a resilient medium that:
+In _[About Personal Software](/writing/about-personal-software/)_, I argued that as AI collapses the cost and complexity of writing functional code, taste (and, to a certain extent, identity) becomes the key differentiator. But taste cannot flourish on a brittle foundation. Software needs a resilient medium that:
 
 - Preserves its identity across platforms and devices.
 - Survives connectivity issues and platform changes.
@@ -126,7 +126,7 @@ When it comes to personal and productivity software, the combination of a web-na
 
 ## A Platform for Taste
 
-Returning to the beginning, in _[About Personal Software](/writing/about-personal-software)_, I argued that, as AI reduces the cost and complexity of writing functional code, humans will increasingly act as tastemakers, setting direction, judging quality, and refining experiences. For taste to truly shape software, these tastemakers need a resilient platform.
+Returning to the beginning, in _[About Personal Software](/writing/about-personal-software/)_, I argued that, as AI reduces the cost and complexity of writing functional code, humans will increasingly act as tastemakers, setting direction, judging quality, and refining experiences. For taste to truly shape software, these tastemakers need a resilient platform.
 
 - Open enough to avoid locking their work into one vendor or ecosystem.
 - Resilient enough to survive connectivity issues and platform shifts.

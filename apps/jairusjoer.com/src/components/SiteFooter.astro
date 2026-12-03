@@ -1,17 +1,17 @@
 ---
 import SiteNavigation from '@components/SiteNavigation.astro';
-import { page } from '@config';
+import { site } from '@config';
 ---
 
-{page.footer && (
+{site.footer && (
   <footer class="mt-auto w-full space-y-6 print:hidden">
     <SiteNavigation
       class="mt-6"
-      links={page.footer?.top}
+      links={site.footer?.top}
     />
 
     <hr />
 
-    <SiteNavigation links={page.footer?.bottom} />
+    <SiteNavigation links={site.footer?.bottom} />
   </footer>
 )}

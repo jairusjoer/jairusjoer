@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { page as site } from '../src/config.ts';
+import { site } from '../src/config.ts';
 
 const previewOrigin = 'http://localhost:4321';
 

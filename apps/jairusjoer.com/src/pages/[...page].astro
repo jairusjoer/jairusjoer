@@ -1,12 +1,12 @@
 ---
-import TableOfContents from '@components/TableOfContents.astro';
+import ContentTable from '@components/ContentTable.astro';
 import PageLayout from '@layouts/PageLayout.astro';
 import { isPublished } from '@scripts/isPublished';
 import { getCollection, render } from 'astro:content';
 import type { CollectionEntry } from 'astro:content';
 
 export interface Props {
-  entry: CollectionEntry<'pages'>;
+  page: CollectionEntry<'pages'>;
 }
 
 export async function getStaticPaths() {
@@ -17,17 +17,16 @@ export async function getStaticPaths() {
   }
 
   return collection.map((entry) => ({
-    params: { page: entry.id },
-    props: { entry },
+    params: { page: entry.id === 'index' ? undefined : entry.id },
+    props: { page: entry },
   }));
 }
 
-const { entry } = Astro.props;
-
-const { Content, headings } = await render(entry);
+const { page } = Astro.props;
+const { Content, headings } = await render(page);
 ---
 
-<PageLayout {entry}>
-  <TableOfContents {headings} />
+<PageLayout {page}>
+  <ContentTable {headings} />
   <Content />
 </PageLayout>

@@ -1,0 +1,17 @@
+---
+title: 'Reading'
+description: 'Evergrowing list of physical and digital materials'
+---
+
+import BookList from '@components/BookList.astro';
+import ContentHeader from '@components/ContentHeader.astro';
+import LinkList from '@components/LinkList.astro';
+
+<BookList />
+
+<ContentHeader
+  class="mt-24"
+  page={{ data: { title: 'Links', description: 'Wild proliferation of interesting links' } }}
+/>
+
+<LinkList />

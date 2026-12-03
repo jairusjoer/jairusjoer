@@ -1,27 +1,27 @@
 ---
 import '@styles/global.css';
-import EntryHeader from '@components/EntryHeader.astro';
-import HeadMeta from '@components/HeadMeta.astro';
+import ContentHeader from '@components/ContentHeader.astro';
+import PageMeta from '@components/PageMeta.astro';
 import SiteFooter from '@components/SiteFooter.astro';
-import SiteIntro from '@components/SiteIntro.astro';
+import SiteHeader from '@components/SiteHeader.astro';
 import SiteNavigation from '@components/SiteNavigation.astro';
-import { page } from '@config';
+import { site } from '@config';
 import { Font } from 'astro:assets';
 import type { CollectionEntry } from 'astro:content';
 
 export interface Props {
-  entry: Pick<CollectionEntry<'pages'>, 'data'> & { id?: string };
+  page: CollectionEntry<'pages'>;
 }
 
-const { entry } = Astro.props;
+const { page } = Astro.props;
 ---
 
 <html
-  lang={page.locale.slice(0, 2)}
+  lang={site.locale.slice(0, 2)}
   class="bg-background text-default text-foreground-subtle text-pretty antialiased scheme-light-dark print:bg-transparent print:scheme-light"
 >
   <head>
-    <HeadMeta {entry} />
+    <PageMeta {page} />
     <Font
       cssVariable="--font-sans"
       preload
@@ -36,18 +36,20 @@ const { entry } = Astro.props;
     >
       <div class="mx-auto flex min-h-dvh w-full max-w-prose flex-col items-start py-24 print:ml-0 print:max-w-none print:py-0">
         <header>
-          <SiteIntro />
+          <SiteHeader />
           <SiteNavigation
             class="mt-6"
-            links={page.navigation}
+            links={site.navigation}
           />
         </header>
-        <main class="prose my-24 w-full">
-          <EntryHeader
-            {entry}
+        <main class="my-24 space-y-6 w-full">
+          <ContentHeader
+            {page}
             heading="h1"
           />
-          <slot />
+          <div class="prose">
+            <slot />
+          </div>
         </main>
         <SiteFooter />
       </div>

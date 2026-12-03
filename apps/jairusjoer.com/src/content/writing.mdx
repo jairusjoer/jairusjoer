@@ -1,0 +1,18 @@
+---
+title: 'Writing'
+description: 'Explorations and expressions of a curious mind'
+---
+
+import ContentHeader from '@components/ContentHeader.astro';
+import PageList from '@components/PageList.astro';
+
+<PageList filter="writing/" />
+
+<ContentHeader
+  class="mt-24"
+  page={{ data: { title: 'Aggregata' } }}
+>
+  Articles written for [Aggregata](https://aggregata.de) between Aug 2022 and Nov 2025
+</ContentHeader>
+
+<PageList filter="archive/aggregata/" />

@@ -6,7 +6,7 @@ date: 2026-08-01
 
 Since May, I've had the delight of experimenting and working with AI models through local providers, as well as different coding agents; not without thanks to the 36 GB of unified RAM on the MacBook I am working on.
 
-I’d like to share the progress I’ve made since then on my local setup, which partially motivated me also to share my [_Thoughts on Resilience, Sustainability and Sovereignty_](/writing/thoughts-on-resilience-sustainability-and-sovereignty) in a previous post.
+I’d like to share the progress I’ve made since then on my local setup, which partially motivated me also to share my [_Thoughts on Resilience, Sustainability and Sovereignty_](/writing/thoughts-on-resilience-sustainability-and-sovereignty/) in a previous post.
 
 Bear in mind that the progress I am sharing here is that of an enthusiast in the field of _agentic engineering_, particularly in this context. With that in mind, let's delve into my progress.
 
