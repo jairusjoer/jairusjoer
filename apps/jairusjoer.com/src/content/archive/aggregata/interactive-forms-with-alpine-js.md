@@ -30,7 +30,7 @@ A simple contact form serves as the starting point for the intended dynamization
 
 ## Integrate Alpine.js into the form
 
-> Alpine.js installation and setup is required for this section. Read more in our post: [Include Alpine.js in a production environment](/archive/aggregata/include-alpine-js-in-a-production-environment).
+> Alpine.js installation and setup is required for this section. Read more in our post: [Include Alpine.js in a production environment](/archive/aggregata/include-alpine-js-in-a-production-environment/).
 
 Inside the Alpine script, register the `useForm` context and define the asynchronous `post` function as follows. Note also the offloading of the data formatting to its own `data` function, which allows a more flexible inclusion of the data within the context.
 

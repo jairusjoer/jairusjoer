@@ -6,7 +6,7 @@ description: 'In October 2022 we published our first article and in October 2023
 
 ## In October 2022 we published our first article
 
-On 2 October 2022, we published our first article - [Include Alpine.js in a production environment](/archive/aggregata/include-alpine-js-in-a-production-environment) - and take this as an opportunity to review Aggregata after one year.
+On 2 October 2022, we published our first article - [Include Alpine.js in a production environment](/archive/aggregata/include-alpine-js-in-a-production-environment/) - and take this as an opportunity to review Aggregata after one year.
 
 While we report on our progress, we also want to give an outlook on future projects and what readers can expect from Aggregata in the future.
 

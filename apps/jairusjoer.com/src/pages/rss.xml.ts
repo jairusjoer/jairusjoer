@@ -11,7 +11,7 @@ export const GET: APIRoute = async () => {
     .map((entry) => ({
       title: entry.data.title,
       description: entry.data.description,
-      link: `/${entry.id}`,
+      link: `/${entry.id}/`,
       pubDate: entry.data.date,
       content: entry.rendered?.html,
     }));

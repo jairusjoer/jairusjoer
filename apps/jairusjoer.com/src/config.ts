@@ -25,9 +25,9 @@ export const site: SiteConfig = {
   },
   navigation: {
     About: '/',
-    Writing: '/writing',
-    Reading: '/reading',
-    Exploring: '/exploring',
+    Writing: '/writing/',
+    Reading: '/reading/',
+    Exploring: '/exploring/',
   },
   footer: {
     top: {
@@ -36,7 +36,7 @@ export const site: SiteConfig = {
       Email: 'mailto:hello@jairusjoer.com',
     },
     bottom: {
-      Legal: '/legal',
+      Legal: '/legal/',
       Privacy: 'https://www.iubenda.com/privacy-policy/41205652',
       Cookies: 'https://www.iubenda.com/privacy-policy/41205652/cookie-policy',
       Source: 'https://github.com/jairusjoer/jairusjoer/tree/main/apps/jairusjoer.com',

@@ -43,6 +43,8 @@ export default defineConfig({
 
   site: site.url,
 
+  trailingSlash: 'always',
+
   vite: {
     plugins: [tailwindcss()],
   },
