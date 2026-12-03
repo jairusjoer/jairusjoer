@@ -34,6 +34,7 @@ export const site: SiteConfig = {
       LinkedIn: 'https://www.linkedin.com/in/jairusjoer',
       GitHub: 'https://github.com/jairusjoer',
       Email: 'mailto:hello@jairusjoer.com',
+      RSS: '/rss.xml',
     },
     bottom: {
       Legal: '/legal/',
