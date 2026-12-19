@@ -4,7 +4,11 @@
   "targets": {
     "format": {
       "command": "prettier --write --ignore-unknown .",
-      "configurations": { "check": { "command": "prettier --check --ignore-unknown ." } }
+      "configurations": {
+        "check": {
+          "command": "prettier --check --ignore-unknown ."
+        }
+      }
     },
     "lint": {
       "executor": "nx:noop",
@@ -12,12 +16,15 @@
     },
     "lint:eslint": {
       "command": "eslint --fix --no-warn-ignored .",
-      "configurations": { "check": { "command": "eslint --no-warn-ignored ." } }
+      "configurations": {
+        "check": {
+          "command": "eslint --no-warn-ignored ."
+        }
+      }
     },
     "lint:commits": {
       "command": "commitlint --verbose --from ${NX_BASE:-HEAD~1} --to ${NX_HEAD:-HEAD}",
-      "cache": false,
-      "configurations": { "check": {} }
+      "cache": false
     },
     "typecheck": {
       "command": "tsc -p tsconfig.root.json"

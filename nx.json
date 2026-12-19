@@ -8,7 +8,9 @@
       "!{projectRoot}/dist/**",
       "!{projectRoot}/node_modules/**",
       "!{projectRoot}/playwright-report/**",
-      "!{projectRoot}/test-results/**"
+      "!{projectRoot}/test-results/**",
+      "!{projectRoot}/tests/**",
+      "!{projectRoot}/playwright.config.ts"
     ],
     "sharedGlobals": ["{workspaceRoot}/tsconfig.base.json"]
   },
@@ -21,10 +23,11 @@
     },
     "typecheck": {
       "cache": true,
-      "inputs": ["production", "^production"]
+      "inputs": ["default", "^production"]
     },
-    "open-graph": {
-      "dependsOn": ["build"]
+    "test": {
+      "cache": true,
+      "inputs": ["default", "^production"]
     }
   },
   "release": {
