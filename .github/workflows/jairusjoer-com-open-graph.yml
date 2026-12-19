@@ -54,13 +54,19 @@ jobs:
         uses: ./.github/actions/workspace-setup
 
       - name: Restore Playwright browsers
+        id: playwright
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
 
       - name: Install Playwright browsers
+        if: steps.playwright.outputs.cache-hit != 'true'
         run: pnpm nx run jairusjoer.com:install-browsers
+
+      - name: Install Playwright system dependencies
+        if: steps.playwright.outputs.cache-hit == 'true'
+        run: pnpm nx run jairusjoer.com:install-deps
 
       - name: Download dist artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
