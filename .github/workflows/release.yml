@@ -10,7 +10,7 @@ permissions:
   actions: read
 
 concurrency:
-  group: release-${{ github.workflow }}-${{ github.ref }}
+  group: repo-writes-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
