@@ -18,7 +18,7 @@ jobs:
     name: 'Version, tag and create GitHub release'
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -29,11 +29,23 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          state_of() {
+            gh run list --workflow ci.yml --commit "$1" --limit 1 --json status,conclusion \
+              --jq 'if length == 0 then "none" elif .[0].status == "completed" then .[0].conclusion else "pending" end'
+          }
+
           # Bot commits carry [skip ci] and have no CI run; check the newest commit that does.
           for sha in $(git rev-list --max-count=20 HEAD); do
-            state=$(gh run list --workflow ci.yml --commit "$sha" --limit 1 --json status,conclusion \
-              --jq 'if length == 0 then "none" elif .[0].status == "completed" then .[0].conclusion else "still " + .[0].status end')
+            state=$(state_of "$sha")
             [ "$state" = "none" ] && continue
+
+            # A queued or running CI run is given up to 20 minutes to finish.
+            for _ in $(seq 40); do
+              [ "$state" != "pending" ] && break
+              sleep 30
+              state=$(state_of "$sha")
+            done
+
             if [ "$state" != "success" ]; then
               echo "CI on $sha: $state; skipping release"
               exit 1

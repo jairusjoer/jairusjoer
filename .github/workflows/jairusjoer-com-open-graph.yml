@@ -119,5 +119,6 @@ jobs:
             git rebase "origin/$BRANCH"
             git push origin "HEAD:$BRANCH" && exit 0
             echo "Push attempt $attempt failed"
+            git rebase --abort 2>/dev/null || true
           done
           exit 1
