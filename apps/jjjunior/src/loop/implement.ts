@@ -9,7 +9,7 @@ import type { Issue } from '../gitlab/types.ts';
 import { log } from '../lib/log.ts';
 import { waitForPipelines } from './ci.ts';
 import { Prompts } from './prompts.ts';
-import { moveTo, type ImplementResult, type Run } from './state.ts';
+import { moveTo, type Run } from './state.ts';
 
 /** Hand the issue to a human: comment and move it to "In Review". */
 const stop = (issue: Issue, message: string) =>
@@ -44,11 +44,11 @@ export const implement = (run: Run, round: number) =>
           issue,
           `❓ **Claude Code needs input** before continuing:\n\n${impl.output.question ?? run.summary}\n\n_Answer in a comment and move the issue back to **${status.todo}** to resume._`,
         );
-        return 'blocked' as ImplementResult;
+        return 'blocked';
       }
       if (!(yield* hasCommits(dir, project))) {
         yield* stop(issue, `⚠️ The agent reported done but produced no commits.\n\n${run.summary}`);
-        return 'no-commits' as ImplementResult;
+        return 'no-commits';
       }
       yield* push(dir, issue);
       run.mrUrl = yield* ensureMergeRequest(issue, project, branchName(issue));
@@ -56,14 +56,14 @@ export const implement = (run: Run, round: number) =>
       const ci = yield* waitForPipelines(issue, project, yield* headSha(dir));
       if (ci.status !== 'failed') {
         yield* moveTo(issue, status.review);
-        return 'ok' as ImplementResult;
+        return 'ok';
       }
       if (attempt >= maxRounds) {
         yield* stop(
           issue,
           `⚠️ CI still failing after ${attempt} attempts — needs a human.\n\n${ci.urls}\n\nMerge request: ${run.mrUrl}`,
         );
-        return 'ci-failed' as ImplementResult;
+        return 'ci-failed';
       }
       yield* comment(
         issue,

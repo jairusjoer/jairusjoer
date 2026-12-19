@@ -34,11 +34,8 @@ export default defineConfig(
   },
   {
     files: ['apps/*/src/**/*.ts', 'apps/*/tests/**/*.ts'],
+    extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: process.cwd() } },
-    rules: {
-      '@typescript-eslint/no-floating-promises': 'error',
-      '@typescript-eslint/no-misused-promises': 'error',
-    },
   },
   {
     files: ['apps/*/tests/**/*.ts'],

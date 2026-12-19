@@ -4,7 +4,7 @@ export const stylexTokensFormat: FormatFn = ({ dictionary }) => {
   const sets: Record<string, Record<string, string>> = {};
 
   for (const token of dictionary.allTokens) {
-    if (token.$extensions?.['com.figma.type'] === 'boolean') {
+    if ((token.$extensions as Record<string, unknown> | undefined)?.['com.figma.type'] === 'boolean') {
       continue;
     }
 
@@ -16,16 +16,18 @@ export const stylexTokensFormat: FormatFn = ({ dictionary }) => {
     }
 
     switch (typeof token.$value) {
-      case 'object':
-        value = token.$value.value + token.$value.unit;
+      case 'object': {
+        const { value: amount, unit } = token.$value as { value: number | string; unit: string };
+        value = String(amount) + unit;
         break;
+      }
 
       case 'number':
         value = token.$value / 16 + 'rem';
         break;
 
       default:
-        value = token.$value;
+        value = String(token.$value);
         break;
     }
 
