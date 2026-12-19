@@ -118,5 +118,7 @@ jobs:
             git fetch origin "$BRANCH"
             git rebase "origin/$BRANCH" || { git rebase --abort; exit 1; }
             git push origin "HEAD:$BRANCH" && exit 0
-            echo "Push attempt $attempt failed"          done
+            echo "Push attempt $attempt failed"
+            sleep 5
+          done
           exit 1
