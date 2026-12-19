@@ -31,7 +31,7 @@ export const reviewRound = (run: Run, round: number) =>
         issue,
         `✅ Loop completed\n\nMerge request: ${run.mrUrl}\n\n**Summary**\n\n${run.summary}\n\n**Reviewer verification**\n\n${rev.output.verification}\n\n_Ready for human review._`,
       );
-      return 'approved' as Outcome | undefined;
+      return 'approved';
     }
 
     yield* comment(
@@ -43,7 +43,7 @@ export const reviewRound = (run: Run, round: number) =>
         issue,
         `⚠️ Stopped after ${maxRounds} rounds without approval — needs a human decision.\n\nMerge request: ${run.mrUrl}`,
       );
-      return 'rounds-exhausted' as Outcome | undefined;
+      return 'rounds-exhausted';
     }
 
     yield* moveTo(issue, status.doing);

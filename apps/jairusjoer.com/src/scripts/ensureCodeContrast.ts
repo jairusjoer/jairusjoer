@@ -21,7 +21,7 @@ export const ensureCodeContrast = {
   span(node: { properties?: Record<string, unknown> }) {
     const { properties } = node;
     if (properties && typeof properties.style === 'string') {
-      properties.style = (properties.style as string).replace(
+      properties.style = properties.style.replace(
         /#[0-9a-f]{6}(?:[0-9a-f]{2})?\b/gi,
         (hex) => codeContrast[hex.toUpperCase()] ?? hex,
       );

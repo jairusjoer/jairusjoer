@@ -19,8 +19,6 @@ allowBuilds:
   esbuild: true
   nx: true
   sharp: true
-minimumReleaseAgeExclude:
-  - effect@4.0.3
 overrides:
   # eslint-scope 8 lacks `addGlobals`, which crashes ESLint 10 on .mdx files
   'eslint-mdx>eslint-scope': ^9.1.3

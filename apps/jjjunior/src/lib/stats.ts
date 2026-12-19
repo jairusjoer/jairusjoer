@@ -31,7 +31,7 @@ export const load = Effect.gen(function* () {
   return (yield* fs.readFileString(statsFile))
     .split('\n')
     .filter(Boolean)
-    .map((line): Entry => JSON.parse(line));
+    .map((line) => JSON.parse(line) as Entry);
 });
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);

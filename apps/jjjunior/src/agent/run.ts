@@ -4,6 +4,23 @@ import { run } from '../lib/exec.ts';
 
 export class AgentError extends Schema.TaggedError<AgentError>()('AgentError', { message: Schema.String }) {}
 
+type Envelope = {
+  is_error?: boolean;
+  structured_output?: unknown;
+  subtype?: string;
+  result?: unknown;
+  session_id: string;
+  usage?: {
+    input_tokens?: number;
+    output_tokens?: number;
+    cache_read_input_tokens?: number;
+    cache_creation_input_tokens?: number;
+  };
+  total_cost_usd?: number;
+  duration_ms?: number;
+  num_turns?: number;
+};
+
 export type Usage = {
   input: number;
   output: number;
@@ -53,20 +70,20 @@ export const runAgent = <S extends Schema.Top>(opts: {
     );
     // The CLI's JSON envelope is trusted; only the structured output is validated.
     const raw = yield* Effect.try({
-      try: () => JSON.parse(out),
+      try: () => JSON.parse(out) as Envelope,
       catch: () => new AgentError({ message: `Agent printed invalid JSON: ${out.slice(0, 500)}` }),
     });
     if (raw.is_error || !raw.structured_output) {
       return yield* new AgentError({
-        message: `Agent ended without a result (${raw.subtype}): ${String(raw.result ?? '').slice(0, 500)}`,
+        message: `Agent ended without a result (${raw.subtype}): ${JSON.stringify(raw.result ?? '').slice(0, 500)}`,
       });
     }
     const output = yield* Schema.decodeUnknownEffect(opts.schema)(raw.structured_output).pipe(
       Effect.mapError((e) => new AgentError({ message: `Agent output does not match the schema: ${e.message}` })),
     );
     return {
-      sessionId: raw.session_id as string,
-      output: output as S['Type'],
+      sessionId: raw.session_id,
+      output: output,
       usage: {
         input: raw.usage?.input_tokens ?? 0,
         output: raw.usage?.output_tokens ?? 0,

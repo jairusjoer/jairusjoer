@@ -72,7 +72,7 @@ const runLoop = (issue: Issue, mode: Mode, calls: Call[]) =>
         issue,
         `⚠️ Nothing to review: branch \`${branchName(issue)}\` has no commits ahead of \`${project.default_branch}\`.`,
       );
-      return 'no-commits' as Outcome;
+      return 'no-commits';
     }
 
     const run: Run = {
@@ -96,7 +96,7 @@ const runLoop = (issue: Issue, mode: Mode, calls: Call[]) =>
       const outcome = yield* reviewRound(run, round);
       if (outcome) return outcome;
     }
-    return 'rounds-exhausted' as Outcome;
+    return 'rounds-exhausted';
   });
 
 const handleFailure = (issue: Issue, error: unknown) =>
