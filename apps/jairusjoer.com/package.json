@@ -9,6 +9,7 @@
     "typecheck": "astro check",
     "astro": "astro",
     "install-browsers": "playwright install --with-deps chromium",
+    "install-deps": "playwright install-deps chromium",
     "open-graph": "bash actions/open-graph.sh",
     "test": "playwright test"
   },
