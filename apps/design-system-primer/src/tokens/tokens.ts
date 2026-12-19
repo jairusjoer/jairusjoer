@@ -49,9 +49,9 @@ export function tokens(): AstroIntegration {
       'astro:server:setup': async ({ server, logger }) => {
         await generate(logger);
 
-        server.watcher.on('change', async (file) => {
+        server.watcher.on('change', (file) => {
           if (source.some((candidate) => file.endsWith(candidate))) {
-            await generate(logger);
+            generate(logger).catch((error: unknown) => logger.error(String(error)));
           }
         });
       },
