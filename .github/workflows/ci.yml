@@ -21,6 +21,7 @@ jobs:
   nx:
     name: ${{ matrix.target }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -57,8 +58,8 @@ jobs:
 
   test:
     name: test
-    needs: nx
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Check out repository
@@ -79,8 +80,8 @@ jobs:
           path: .nx/cache
           key: nx-test-${{ github.sha }}
           restore-keys: |
-            nx-build-${{ github.sha }}
             nx-test-
+            nx-build-
 
       - name: Restore Playwright browsers
         id: playwright
