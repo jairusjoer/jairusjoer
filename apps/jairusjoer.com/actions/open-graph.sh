@@ -6,8 +6,10 @@
 
 set -um # job control, so the server and its children share one process group
 
+SERVER_PID=
+
 cleanup() {
-  if kill -0 "$SERVER_PID" 2>/dev/null; then
+  if [ -n "$SERVER_PID" ] && kill -0 "$SERVER_PID" 2>/dev/null; then
     kill -- "-$SERVER_PID" 2>/dev/null || kill "$SERVER_PID" || true
     wait "$SERVER_PID" || true
   fi
