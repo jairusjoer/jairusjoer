@@ -16,7 +16,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-pnpm exec astro preview &
+if curl --silent --output /dev/null http://localhost:4321; then
+  echo "Port 4321 is already in use; stop the running server first" >&2
+  exit 1
+fi
+
+pnpm exec astro preview --port 4321 &
 SERVER_PID=$!
 
 for _ in {1..60}; do
