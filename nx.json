@@ -12,7 +12,14 @@
       "!{projectRoot}/tests/**",
       "!{projectRoot}/playwright.config.ts"
     ],
-    "sharedGlobals": ["{workspaceRoot}/tsconfig.base.json"]
+    "sharedGlobals": [
+      "{workspaceRoot}/tsconfig.base.json",
+      "{workspaceRoot}/tsconfig.json",
+      "{workspaceRoot}/eslint.config.ts",
+      "{workspaceRoot}/prettier.config.ts",
+      "{workspaceRoot}/pnpm-workspace.yaml",
+      "{workspaceRoot}/.nvmrc"
+    ]
   },
   "targetDefaults": {
     "build": {
