@@ -4,15 +4,15 @@ packages:
 catalog:
   '@astrojs/check': ^0.9.10
   '@astrojs/react': ^7.0.1
+  '@playwright/test': ^1.62.0
   '@types/node': ^26.6.6
   '@types/react': ^19.3.0
   '@types/react-dom': ^19.3.0
   astro: ^7.3.3
-  '@playwright/test': ^1.62.0
   playwright: ^1.62.0
   react: ^19.3.0
-  sharp: ^0.35.3
   react-dom: ^19.3.0
+  sharp: ^0.35.3
   typescript: ~6.0.3
 allowBuilds:
   '@swc/core': true
