@@ -33,6 +33,18 @@ export default defineConfig(
     },
   },
   {
+    files: ['apps/*/src/**/*.ts', 'apps/*/tests/**/*.ts'],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: process.cwd() } },
+    rules: {
+      '@typescript-eslint/no-floating-promises': 'error',
+      '@typescript-eslint/no-misused-promises': 'error',
+    },
+  },
+  {
+    files: ['apps/*/tests/**/*.ts'],
+    rules: { '@typescript-eslint/no-floating-promises': 0 }, // node:test registers top-level tests
+  },
+  {
     files: ['**/*.css'],
     plugins: { css },
     language: 'css/css',
