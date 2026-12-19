@@ -57,6 +57,7 @@ Thumbs.db
 .astro
 
 # Tests
+playwright-report
 test-results
 
 # jjjunior clones and worktrees

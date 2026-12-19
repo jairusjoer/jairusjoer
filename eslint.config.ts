@@ -18,6 +18,8 @@ export default defineConfig(
     '**/.opencode',
     '**/.vscode',
     '**/dist',
+    '**/playwright-report',
+    '**/test-results',
     '**/public',
     '**/repos',
     '**/worktrees',
