@@ -10,15 +10,7 @@
         }
       },
       "cache": true,
-      "inputs": [
-        "{workspaceRoot}/**/*",
-        "!{workspaceRoot}/.nx/**",
-        "!{workspaceRoot}/**/node_modules/**",
-        "!{workspaceRoot}/**/dist/**",
-        "!{workspaceRoot}/**/.astro/**",
-        "!{workspaceRoot}/**/test-results/**",
-        "!{workspaceRoot}/**/playwright-report/**"
-      ]
+      "inputs": ["workspaceAll"]
     },
     "lint": {
       "executor": "nx:noop",
@@ -32,15 +24,7 @@
         }
       },
       "cache": true,
-      "inputs": [
-        "{workspaceRoot}/**/*",
-        "!{workspaceRoot}/.nx/**",
-        "!{workspaceRoot}/**/node_modules/**",
-        "!{workspaceRoot}/**/dist/**",
-        "!{workspaceRoot}/**/.astro/**",
-        "!{workspaceRoot}/**/test-results/**",
-        "!{workspaceRoot}/**/playwright-report/**"
-      ]
+      "inputs": ["workspaceAll"]
     },
     "lint:commits": {
       "command": "commitlint --verbose --from ${NX_BASE:-HEAD~1} --to ${NX_HEAD:-HEAD}",
@@ -48,15 +32,7 @@
     },
     "typecheck": {
       "command": "tsc -p tsconfig.root.json",
-      "inputs": [
-        "{workspaceRoot}/**/*",
-        "!{workspaceRoot}/.nx/**",
-        "!{workspaceRoot}/**/node_modules/**",
-        "!{workspaceRoot}/**/dist/**",
-        "!{workspaceRoot}/**/.astro/**",
-        "!{workspaceRoot}/**/test-results/**",
-        "!{workspaceRoot}/**/playwright-report/**"
-      ]
+      "inputs": ["workspaceAll"]
     }
   }
 }

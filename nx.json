@@ -10,6 +10,15 @@
       "!{projectRoot}/playwright-report/**",
       "!{projectRoot}/test-results/**"
     ],
+    "workspaceAll": [
+      "{workspaceRoot}/**/*",
+      "!{workspaceRoot}/.nx/**",
+      "!{workspaceRoot}/**/node_modules/**",
+      "!{workspaceRoot}/**/dist/**",
+      "!{workspaceRoot}/**/.astro/**",
+      "!{workspaceRoot}/**/test-results/**",
+      "!{workspaceRoot}/**/playwright-report/**"
+    ],
     "production": ["default", "!{projectRoot}/tests/**", "!{projectRoot}/playwright.config.ts"],
     "sharedGlobals": [
       "{workspaceRoot}/tsconfig.base.json",
