@@ -12,7 +12,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "typecheck": "astro check",
-    "test": "node --test tests/"
+    "test": "node --test --experimental-test-coverage --test-coverage-lines=90 tests/"
   },
   "dependencies": {
     "@astrojs/react": "catalog:",
