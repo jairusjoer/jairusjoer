@@ -4,6 +4,10 @@
   "exclude": ["dist", "public"],
   "compilerOptions": {
     "types": ["node"],
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noUnusedLocals": true,
     "paths": {
       "@assets/*": ["./src/assets/*"],
       "@components/*": ["./src/components/*"],
