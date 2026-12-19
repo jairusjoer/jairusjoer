@@ -116,8 +116,8 @@ jobs:
           # A concurrent push to the branch makes the push fail; rebase and retry
           for attempt in 1 2 3; do
             git fetch origin "$BRANCH"
-            git rebase "origin/${{ github.ref_name }}"
-            git push origin "HEAD:${{ github.ref_name }}" && exit 0
+            git rebase "origin/$BRANCH"
+            git push origin "HEAD:$BRANCH" && exit 0
             echo "Push attempt $attempt failed"
           done
           exit 1
