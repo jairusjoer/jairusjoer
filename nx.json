@@ -1,17 +1,16 @@
 {
   "$schema": "./node_modules/nx/schemas/nx-schema.json",
   "namedInputs": {
-    "default": ["{projectRoot}/**/*", "sharedGlobals"],
-    "production": [
-      "default",
+    "default": [
+      "{projectRoot}/**/*",
+      "sharedGlobals",
       "!{projectRoot}/.astro/**",
       "!{projectRoot}/dist/**",
       "!{projectRoot}/node_modules/**",
       "!{projectRoot}/playwright-report/**",
-      "!{projectRoot}/test-results/**",
-      "!{projectRoot}/tests/**",
-      "!{projectRoot}/playwright.config.ts"
+      "!{projectRoot}/test-results/**"
     ],
+    "production": ["default", "!{projectRoot}/tests/**", "!{projectRoot}/playwright.config.ts"],
     "sharedGlobals": [
       "{workspaceRoot}/tsconfig.base.json",
       "{workspaceRoot}/tsconfig.json",
