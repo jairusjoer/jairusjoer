@@ -45,5 +45,8 @@
   },
   "nx": {
     "includedScripts": []
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

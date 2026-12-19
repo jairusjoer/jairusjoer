@@ -31,7 +31,7 @@
     }
   },
   "release": {
-    "projects": ["apps/*"],
+    "projects": ["jairusjoer.com"],
     "git": {
       "commitMessage": "chore(release): publish {version} [skip ci]",
       "pushArgs": "origin HEAD:refs/heads/main"
