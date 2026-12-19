@@ -3,26 +3,32 @@
   "type": "module",
   "version": "0.0.11",
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24"
   },
   "scripts": {
     "dev": "astro dev",
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "typecheck": "astro check"
   },
   "dependencies": {
-    "@astrojs/react": "^7.0.1",
+    "@astrojs/react": "catalog:",
     "@astrojs/starlight": "^0.43.0",
     "@stylexjs/stylex": "^0.19.1",
     "@stylexjs/unplugin": "^0.19.1",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "astro": "^7.2.10",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "astro": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
     "sharp": "^0.35.3",
     "style-dictionary": "^5.6.0"
+  },
+  "private": true,
+  "devDependencies": {
+    "@astrojs/check": "catalog:",
+    "typescript": "catalog:"
   }
 }
