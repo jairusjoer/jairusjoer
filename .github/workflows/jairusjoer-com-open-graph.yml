@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: jairusjoer-com-open-graph-${{ github.ref }}
+  group: repo-writes-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -93,6 +93,8 @@ jobs:
         run: pnpm nx run jairusjoer.com:open-graph
 
       - name: Commit and push generated images
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
           if test -z "$(git status --porcelain -- apps/jairusjoer.com/public/og)"; then
             echo "No Open Graph image changes to commit"
@@ -113,7 +115,7 @@ jobs:
           git commit --no-verify -m "ci(jairusjoer.com): update open graph images [skip ci]"
           # A concurrent push to the branch makes the push fail; rebase and retry
           for attempt in 1 2 3; do
-            git fetch origin "${{ github.ref_name }}"
+            git fetch origin "$BRANCH"
             git rebase "origin/${{ github.ref_name }}"
             git push origin "HEAD:${{ github.ref_name }}" && exit 0
             echo "Push attempt $attempt failed"
