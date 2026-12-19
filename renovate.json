@@ -3,6 +3,7 @@
   "extends": [
     "config:recommended",
     "group:allNonMajor",
+    "helpers:pinGitHubActionDigests",
     ":maintainLockFilesWeekly",
     ":semanticCommits",
     ":semanticCommitTypeAll(build)",
