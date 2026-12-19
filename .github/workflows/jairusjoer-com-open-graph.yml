@@ -7,8 +7,13 @@ on:
     paths:
       - .github/workflows/jairusjoer-com-open-graph.yml
       - apps/jairusjoer.com/actions/**
+      - apps/jairusjoer.com/astro.config.ts
+      - apps/jairusjoer.com/src/assets/**
+      - apps/jairusjoer.com/src/components/PageMeta.astro
+      - apps/jairusjoer.com/src/config.ts
       - apps/jairusjoer.com/src/content/**
       - apps/jairusjoer.com/src/pages/open-graph.astro
+      - apps/jairusjoer.com/src/styles/**
   workflow_dispatch:
 
 permissions:
