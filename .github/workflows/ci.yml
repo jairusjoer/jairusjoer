@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   NX_SCOPE: ${{ github.event_name == 'pull_request' && 'affected' || 'run-many' }}
@@ -90,7 +90,10 @@ jobs:
       - name: Resolve Playwright version
         id: playwright-version
         # Resolved version from the lockfile, so no project name is hardcoded here
-        run: echo "version=$(grep -m1 -oE '^  playwright-core@[0-9.]+' pnpm-lock.yaml | cut -d@ -f2)" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(grep -m1 -oE '^  playwright-core@[0-9.]+' pnpm-lock.yaml | cut -d@ -f2)
+          test -n "$version" || { echo "playwright-core not found in pnpm-lock.yaml" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Restore Playwright browsers
         id: playwright
