@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - .github/workflows/jairusjoer.com-open-graph.yml
+      - .github/workflows/jairusjoer-com-open-graph.yml
       - apps/jairusjoer.com/actions/**
       - apps/jairusjoer.com/src/content/**
       - apps/jairusjoer.com/src/pages/open-graph.astro
@@ -88,6 +88,7 @@ jobs:
             exit 0
           fi
 
+          # --no-verify: the husky hooks installed by `prepare` do not apply to bot commits
           git commit --no-verify -m "ci(jairusjoer.com): update open graph images [skip ci]"
           git fetch origin "${{ github.ref_name }}"
           git rebase "origin/${{ github.ref_name }}"
