@@ -46,7 +46,7 @@ jobs:
         uses: nrwl/nx-set-shas@v5
 
       - name: Restore Nx cache
-        if: contains(fromJSON('["typecheck", "build"]'), matrix.target)
+        if: matrix.target != 'lint:commits'
         uses: actions/cache@v6
         with:
           path: .nx/cache
@@ -61,6 +61,7 @@ jobs:
 
   test:
     name: test
+    needs: nx
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
