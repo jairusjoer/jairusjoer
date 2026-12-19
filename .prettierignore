@@ -16,4 +16,6 @@ pnpm-lock.yaml
 
 # Output
 **/dist
+**/playwright-report
+**/test-results
 **/public
