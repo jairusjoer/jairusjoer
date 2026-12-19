@@ -29,12 +29,12 @@
   "devDependencies": {
     "@astrojs/check": "catalog:",
     "@axe-core/playwright": "^4.12.1",
-    "@playwright/test": "^1.62.0",
+    "@playwright/test": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "playwright": "^1.62.0",
-    "sharp": "^0.35.2",
+    "sharp": "catalog:",
     "typescript": "catalog:"
   },
   "nx": {
@@ -51,5 +51,8 @@
       }
     }
   },
-  "private": true
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  }
 }
