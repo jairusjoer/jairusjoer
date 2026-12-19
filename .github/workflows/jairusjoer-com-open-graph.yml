@@ -116,9 +116,7 @@ jobs:
           # A concurrent push to the branch makes the push fail; rebase and retry
           for attempt in 1 2 3; do
             git fetch origin "$BRANCH"
-            git rebase "origin/$BRANCH"
+            git rebase "origin/$BRANCH" || { git rebase --abort; exit 1; }
             git push origin "HEAD:$BRANCH" && exit 0
-            echo "Push attempt $attempt failed"
-            git rebase --abort 2>/dev/null || true
-          done
+            echo "Push attempt $attempt failed"          done
           exit 1
