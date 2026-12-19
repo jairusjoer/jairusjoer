@@ -8,6 +8,9 @@
 # Frameworks
 **/.astro
 
+# Generated
+CHANGELOG.md
+
 # Managers
 pnpm-lock.yaml
 

@@ -10,13 +10,6 @@ out-tsc
 node_modules
 
 # IDEs and editors
-/.idea
-.project
-.classpath
-.c9/
-*.launch
-.settings/
-*.sublime-workspace
 
 # VS Code
 .vscode/*
@@ -26,14 +19,7 @@ node_modules
 !.vscode/extensions.json
 
 # Misc
-/.sass-cache
-/connect.lock
 /coverage
-/libpeerconnection.log
-npm-debug.log
-yarn-error.log
-testem.log
-/typings
 *.env*
 !.env.example
 .playwright-cli

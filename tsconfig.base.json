@@ -13,7 +13,6 @@
     "noUnusedLocals": true,
     "skipLibCheck": true,
     "strict": true,
-    "target": "es2022",
-    "noUncheckedSideEffectImports": false
+    "target": "es2022"
   }
 }

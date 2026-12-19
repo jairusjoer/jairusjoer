@@ -10,6 +10,7 @@
     ":semanticCommitScope(repo)"
   ],
   "schedule": ["before 6am on monday"],
+  "timezone": "Europe/Berlin",
   "minimumReleaseAge": "3 days",
   "internalChecksFilter": "strict",
   "packageRules": [
