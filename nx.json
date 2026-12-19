@@ -17,6 +17,7 @@
       "{workspaceRoot}/tsconfig.json",
       "{workspaceRoot}/eslint.config.ts",
       "{workspaceRoot}/prettier.config.ts",
+      "{workspaceRoot}/package.json",
       "{workspaceRoot}/pnpm-workspace.yaml",
       "{workspaceRoot}/.nvmrc"
     ]
