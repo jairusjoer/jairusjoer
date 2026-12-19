@@ -39,6 +39,11 @@
   },
   "nx": {
     "targets": {
+      "open-graph": {
+        "dependsOn": [
+          "build"
+        ]
+      },
       "test": {
         "dependsOn": [
           "build"
