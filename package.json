@@ -4,10 +4,10 @@
   "license": "MIT",
   "packageManager": "pnpm@12.30.1",
   "scripts": {
-    "dev": "nx run-many -t dev",
+    "dev": "nx run-many -t dev -p jairusjoer.com",
     "build": "nx run-many -t build",
     "test": "nx run-many -t test",
-    "preview": "nx run-many -t preview",
+    "preview": "nx run-many -t preview -p jairusjoer.com",
     "typecheck": "nx run-many -t typecheck",
     "nx": "nx",
     "prepare": "husky",
