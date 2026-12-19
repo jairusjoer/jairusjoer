@@ -6,8 +6,10 @@ on:
       - main
     paths:
       - .github/workflows/jairusjoer-com-open-graph.yml
+      - pnpm-lock.yaml
       - apps/jairusjoer.com/actions/**
       - apps/jairusjoer.com/astro.config.ts
+      - apps/jairusjoer.com/package.json
       - apps/jairusjoer.com/src/assets/**
       - apps/jairusjoer.com/src/components/PageMeta.astro
       - apps/jairusjoer.com/src/config.ts
@@ -49,7 +51,10 @@ jobs:
 
       - name: Resolve Playwright version
         id: playwright-version
-        run: echo "version=$(pnpm --filter jairusjoer.com exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(grep -m1 -oE '^  playwright-core@[0-9.]+' pnpm-lock.yaml | cut -d@ -f2)
+          test -n "$version" || { echo "playwright-core not found in pnpm-lock.yaml" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Restore Playwright browsers
         id: playwright
