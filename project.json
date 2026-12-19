@@ -8,7 +8,17 @@
         "check": {
           "command": "prettier --check --ignore-unknown ."
         }
-      }
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/**/*",
+        "!{workspaceRoot}/.nx/**",
+        "!{workspaceRoot}/**/node_modules/**",
+        "!{workspaceRoot}/**/dist/**",
+        "!{workspaceRoot}/**/.astro/**",
+        "!{workspaceRoot}/**/test-results/**",
+        "!{workspaceRoot}/**/playwright-report/**"
+      ]
     },
     "lint": {
       "executor": "nx:noop",
@@ -20,7 +30,17 @@
         "check": {
           "command": "eslint --no-warn-ignored ."
         }
-      }
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/**/*",
+        "!{workspaceRoot}/.nx/**",
+        "!{workspaceRoot}/**/node_modules/**",
+        "!{workspaceRoot}/**/dist/**",
+        "!{workspaceRoot}/**/.astro/**",
+        "!{workspaceRoot}/**/test-results/**",
+        "!{workspaceRoot}/**/playwright-report/**"
+      ]
     },
     "lint:commits": {
       "command": "commitlint --verbose --from ${NX_BASE:-HEAD~1} --to ${NX_HEAD:-HEAD}",
