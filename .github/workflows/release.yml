@@ -25,15 +25,23 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Require green CI on HEAD
+      - name: Require green CI on the latest commit CI ran for
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          conclusion=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion --jq '.[0] | if .status == "completed" then .conclusion else "still " + .status end')
-          if [ "$conclusion" != "success" ]; then
-            echo "CI has not succeeded on $GITHUB_SHA (${conclusion:-no run found}); skipping release"
-            exit 1
-          fi
+          # Bot commits carry [skip ci] and have no CI run; check the newest commit that does.
+          for sha in $(git rev-list --max-count=20 HEAD); do
+            state=$(gh run list --workflow ci.yml --commit "$sha" --limit 1 --json status,conclusion \
+              --jq 'if length == 0 then "none" elif .[0].status == "completed" then .[0].conclusion else "still " + .[0].status end')
+            [ "$state" = "none" ] && continue
+            if [ "$state" != "success" ]; then
+              echo "CI on $sha: $state; skipping release"
+              exit 1
+            fi
+            exit 0
+          done
+          echo "No CI run found in the last 20 commits; skipping release"
+          exit 1
 
       - name: Set up workspace
         uses: ./.github/actions/workspace-setup
