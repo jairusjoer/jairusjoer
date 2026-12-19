@@ -10,7 +10,7 @@
     "dev": "node --env-file-if-exists=.env src/main.ts",
     "stats": "node --env-file-if-exists=.env src/stats.ts",
     "typecheck": "tsc --noEmit",
-    "test": "node --test"
+    "test": "node --test --experimental-test-coverage --test-coverage-lines=90"
   },
   "devDependencies": {
     "@types/node": "catalog:",
