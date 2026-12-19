@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Check out repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
@@ -29,9 +29,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          conclusion=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --status completed --json conclusion --jq '.[0].conclusion')
+          conclusion=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion --jq '.[0] | if .status == "completed" then .conclusion else "still " + .status end')
           if [ "$conclusion" != "success" ]; then
-            echo "CI has not succeeded on $GITHUB_SHA (got: ${conclusion:-none}); skipping release"
+            echo "CI has not succeeded on $GITHUB_SHA (${conclusion:-no run found}); skipping release"
             exit 1
           fi
 
