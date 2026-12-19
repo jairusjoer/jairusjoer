@@ -54,6 +54,9 @@ jobs:
           restore-keys: nx-${{ matrix.target }}-
 
       - name: Run ${{ matrix.target }}
+        env:
+          # lint:commits falls back to HEAD~1 without a base; cover every commit of a push
+          NX_BASE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: pnpm exec nx $NX_SCOPE -t ${{ matrix.target }} -c check
 
   test:
