@@ -11,7 +11,8 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "typecheck": "astro check"
+    "typecheck": "astro check",
+    "test": "node --test tests/"
   },
   "dependencies": {
     "@astrojs/react": "catalog:",

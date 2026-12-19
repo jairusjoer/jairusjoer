@@ -87,12 +87,16 @@ jobs:
             nx-test-
             nx-build-
 
+      - name: Resolve Playwright version
+        id: playwright-version
+        run: echo "version=$(pnpm --filter jairusjoer.com exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
       - name: Restore Playwright browsers
         id: playwright
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
       - name: Install Playwright browsers
         if: steps.playwright.outputs.cache-hit != 'true'
