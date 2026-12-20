@@ -69,7 +69,6 @@ for (const entry of entries) {
 
 await browser.close();
 
-// Fail the run so the workflow never commits a partly deleted public/og
 if (failures > 0) {
   console.error(`${failures} open graph image(s) failed`);
   process.exitCode = 1;

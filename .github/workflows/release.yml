@@ -34,12 +34,10 @@ jobs:
               --jq 'if length == 0 then "none" elif .[0].status == "completed" then .[0].conclusion else "pending" end'
           }
 
-          # Bot commits carry [skip ci] and have no CI run; check the newest commit that does.
           for sha in $(git rev-list --max-count=20 HEAD); do
             state=$(state_of "$sha")
             [ "$state" = "none" ] && continue
 
-            # A queued or running CI run is given up to 20 minutes to finish.
             for _ in $(seq 40); do
               [ "$state" != "pending" ] && break
               sleep 30
@@ -50,9 +48,12 @@ jobs:
               echo "CI on $sha: $state; skipping release"
               exit 1
             fi
+
             exit 0
           done
+
           echo "No CI run found in the last 20 commits; skipping release"
+
           exit 1
 
       - name: Set up workspace
