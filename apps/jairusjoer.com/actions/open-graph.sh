@@ -2,7 +2,7 @@
 
 # Generates Open Graph images into public/og by starting a local Astro preview
 # server (serving the dist built by the `build` target), waiting until it responds, and running actions/open-graph.ts.
-# This is the exact flow used by .github/workflows/jairusjoer-com-open-graph.yml.
+# This is the exact flow used by .github/workflows/jairusjoer.com.yml.
 
 set -um # job control, so the server and its children share one process group
 
