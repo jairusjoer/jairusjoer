@@ -1,4 +1,4 @@
-name: jairusjoer.com open graph
+name: jairusjoer.com
 
 on:
   push:
@@ -93,9 +93,8 @@ jobs:
             exit 0
           fi
 
-          # --no-verify: the husky hooks installed by `prepare` do not apply to bot commits
           git commit --no-verify -m "ci(jairusjoer.com): update open graph images [skip ci]"
-          # A concurrent push to the branch makes the push fail; rebase and retry
+
           for attempt in 1 2 3; do
             git fetch origin "$BRANCH"
             git rebase "origin/$BRANCH" || { git rebase --abort; exit 1; }
@@ -103,4 +102,5 @@ jobs:
             echo "Push attempt $attempt failed"
             sleep 5
           done
+
           exit 1
