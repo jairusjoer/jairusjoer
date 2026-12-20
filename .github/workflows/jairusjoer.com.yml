@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - .github/workflows/jairusjoer-com-open-graph.yml
+      - .github/workflows/jairusjoer.com.yml
       - pnpm-lock.yaml
       - apps/jairusjoer.com/actions/**
       - apps/jairusjoer.com/astro.config.ts

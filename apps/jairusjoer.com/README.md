@@ -131,7 +131,7 @@ The repository includes a few generated or automation-backed outputs:
 
 Open Graph images are generated from the local Astro app, not from static templates alone. The script reads the RSS feed, opens the Open Graph route for each entry, and writes screenshots to `public/og`.
 
-The automated path is defined in `.github/workflows/jairusjoer-com-open-graph.yml` and runs on pushes to `main` when content or the Open Graph template changes.
+The automated path is defined in `.github/workflows/jairusjoer.com.yml` and runs on pushes to `main` when content or the Open Graph template changes.
 
 To run it locally, use the same flow as the workflow:
 
