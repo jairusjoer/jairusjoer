@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@astrojs/react": "^7.0.1",
-    "@astrojs/starlight": "^0.42.5",
+    "@astrojs/starlight": "^0.43.0",
     "@stylexjs/stylex": "^0.19.1",
     "@stylexjs/unplugin": "^0.19.1",
     "@types/react": "^19.3.0",
