@@ -15,7 +15,6 @@ export default defineConfig(
     '**/.agents',
     '**/.astro',
     '**/.nx',
-    '**/.opencode',
     '**/.vscode',
     '**/dist',
     '**/playwright-report',
