@@ -47,7 +47,7 @@ jobs:
 
       - name: Restore Nx cache
         if: contains(fromJSON('["typecheck", "build"]'), matrix.target)
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .nx/cache
           key: nx-${{ matrix.target }}-${{ github.sha }}
@@ -75,7 +75,7 @@ jobs:
         uses: nrwl/nx-set-shas@v5
 
       - name: Restore Nx cache
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: .nx/cache
           key: nx-test-${{ github.sha }}
@@ -85,7 +85,7 @@ jobs:
 
       - name: Restore Playwright browsers
         id: playwright
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
