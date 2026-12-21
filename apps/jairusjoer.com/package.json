@@ -17,7 +17,7 @@
     "@astrojs/react": "catalog:",
     "@astrojs/rss": "^4.0.19",
     "@astrojs/sitemap": "^3.7.4",
-    "@nanostores/react": "^1.1.0",
+    "@nanostores/react": "^2.0.0",
     "@tailwindcss/vite": "^4.3.1",
     "animejs": "^5.0.0",
     "astro": "catalog:",
