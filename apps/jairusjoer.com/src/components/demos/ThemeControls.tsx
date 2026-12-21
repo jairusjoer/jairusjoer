@@ -1,5 +1,5 @@
 import { useStore } from '@nanostores/react';
-import { $theme } from '@stores/content/themeStore';
+import { $theme } from '@stores/demo/themeStore';
 import { useCallback, useEffect, type ChangeEvent } from 'react';
 
 export interface Props {

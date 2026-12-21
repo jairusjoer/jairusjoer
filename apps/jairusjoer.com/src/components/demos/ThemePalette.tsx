@@ -1,6 +1,6 @@
 import DemoFrame from '@components/demos/DemoFrame';
 import { useStore } from '@nanostores/react';
-import { $theme } from '@stores/content/themeStore';
+import { $theme } from '@stores/demo/themeStore';
 import { useMemo, type CSSProperties } from 'react';
 
 export default function ThemePalette() {
