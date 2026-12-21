@@ -1,5 +1,5 @@
 ---
-title: 'Two Years At HERO Software'
+title: 'Two Years at HERO Software'
 description: 'A reflection on two years at HERO Software, the work that shaped me there, and what I learnt before moving on.'
 date: 2026-03-30
 ---

@@ -19,10 +19,11 @@ node_modules
 !.vscode/extensions.json
 
 # Misc
-/coverage
-*.env*
 !.env.example
+.obsidian/
 .playwright-cli
+*.env*
+/coverage
 
 # System Files
 .DS_Store
