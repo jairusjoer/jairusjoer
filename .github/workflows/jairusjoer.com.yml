@@ -34,7 +34,7 @@ jobs:
         run: pnpm nx run jairusjoer.com:build
 
       - name: Upload dist artifact
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: jairusjoer.com-dist
           path: apps/jairusjoer.com/dist
@@ -61,7 +61,7 @@ jobs:
         run: pnpm nx run jairusjoer.com:install-browsers
 
       - name: Download dist artifact
-        uses: actions/download-artifact@v6
+        uses: actions/download-artifact@v8
         with:
           name: jairusjoer.com-dist
           path: apps/jairusjoer.com/dist
