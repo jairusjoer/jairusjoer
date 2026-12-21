@@ -332,8 +332,8 @@ importers:
         specifier: ^4.3.1
         version: 4.3.5(vite@8.3.8(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.0))
       animejs:
-        specifier: ^4.5.0
-        version: 4.5.0
+        specifier: ^5.0.0
+        version: 5.1.0
       astro:
         specifier: 'catalog:'
         version: 7.4.13(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.0)
@@ -2751,8 +2751,8 @@ packages:
     resolution: {integrity: sha512-KLcsDhqf1XRrJmJr+9I/C0EX2K+sGrAGZFgkmd84c8TJO9zJBu+/kFInjazu1KfJWFhWDKdRWkpBzEs7s35DVA==}
     hasBin: true
 
-  animejs@4.5.0:
-    resolution: {integrity: sha512-NQimYX+lz8WaXonGS9zVVoviCIAjONeJayxacUditaivYLqyXgGjFKjuyl0aUUhFKm5MriX9ty1TGovNzoJQWA==}
+  animejs@5.1.0:
+    resolution: {integrity: sha512-T/4rpAwK5rkdZ5qtmMThPm5nW1pkFvPRWN2iU3Inqp4LfJSwGdLCx+keG13hAxbiar9I6EdcIBe7lP5DdzrOsg==}
     peerDependencies:
       '@types/three': '>=0.150.0'
       three: '>=0.150.0'
@@ -8518,7 +8518,7 @@ snapshots:
     dependencies:
       process-ancestry: 0.1.0
 
-  animejs@4.5.0: {}
+  animejs@5.1.0: {}
 
   ansi-regex@5.0.1: {}
 
