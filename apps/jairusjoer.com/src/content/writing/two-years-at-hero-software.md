@@ -142,7 +142,7 @@ In terms of products, I’ve learned that closing the loop with users quickly en
 
 It is important to identify and address core issues reported by users through actionable feedback rather than a theoretical approach. Combined with quantitative data from UX research, this approach has enabled me to make more informed and impactful decisions.
 
-I’ve also come to terms with my perfectionist tendencies, which are near impossible to achieve in an ever-growing stack of software that is the product of many. I wrote about this personal development in my article: [The Sisyphean Struggle for Simplicity](https://jairusjoer.com/archive/aggregata/the-sisyphean-struggle-for-simplicity/).
+I’ve also come to terms with my perfectionist tendencies, which are near impossible to achieve in an ever-growing stack of software that is the product of many. I wrote about this personal development in my post: [The Sisyphean Struggle for Simplicity](https://jairusjoer.com/archive/aggregata/the-sisyphean-struggle-for-simplicity/).
 
 ### Team
 
