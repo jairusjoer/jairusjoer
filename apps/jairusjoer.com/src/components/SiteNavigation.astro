@@ -17,7 +17,7 @@ function current(path: string) {
 
 {links && (
   <nav class:list={['site-navigation', 'w-full print:hidden', className]}>
-    <ul class="flex flex-wrap items-center gap-1.5 font-medium">
+    <ul class="flex flex-wrap items-center gap-1.5 font-medium -mx-1.5">
       <slot />
       {Object.entries(links).map(([title, href]) => (
         <li class="relative">
