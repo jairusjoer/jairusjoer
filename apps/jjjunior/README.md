@@ -71,7 +71,7 @@ When using OpenCode, note that it has no `--append-system-prompt`/`--json-schema
 
 Then set `OPENCODE_MODEL` to the model the server serves (check `/v1/models`; llama.cpp serves one model instance at a time). A bare alias gets the `llamacpp/` prefix automatically, so `OPENCODE_MODEL=ternary-bonsai-2.5-27b` selects `llamacpp/ternary-bonsai-2.5-27b`.
 
-Because that backend serves a single model instance, agent processes on the `llamacpp` service run **after each other** instead of concurrently: runs still overlap for git, GitLab and CI waits, but only one agent process holds the backend at a time (`SERIAL_AGENTS=true` forces this for every service; `SERIAL_AGENTS=false` turns it off).
+Because that backend serves a single model instance, agent processes on the `llamacpp` service run **after each other** instead of concurrently: runs still overlap for git, GitLab and CI waits, but only one agent process holds the backend at a time (`SERIAL_AGENTS=true` forces this for every service; `SERIAL_AGENTS=false` turns it off). `MAX_PARALLEL=1` serializes agents too, but coarsely — it stalls every other issue during CI waits; the agent queue exists so only the backend-bound part waits.
 
 ## Code layout
 
