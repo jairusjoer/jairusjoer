@@ -1,61 +1,10 @@
 # jjjunior
 
-Runs local Claude Code agents for cards on a GitLab group board (`GITLAB_GROUP`), with a human review at the end.
+Runs coding agents on issues from GitLab or GitHub: one implements, CI verifies, a second reviews adversarially, and a human has the final say.
 
-The board's lists are **work item statuses** (To do, In progress, In Review, …), not labels. Moves are detected by polling one GraphQL query every 60 seconds. That query covers every project in the group, needs no webhook, tunnel or public endpoint, and misses nothing while the machine is off.
-
-## Flow
-
-Only issues that are **assigned to `ASSIGNEE`**, carry the **`TRIGGER_LABEL`** (`claude`, opt-in) and are in the **current iteration** are touched.
-
-```text
-To do ───────────▶ In progress   implementer agent (worktree, branch issue-<iid>, commits)
-                     └─▶ push + draft MR ("Closes #iid", assigned to you)
-                     └─▶ wait for CI; failed → job logs back to implementer (max MAX_ROUNDS attempts)
-                  ▶ In Review     adversarial reviewer agent (read-only, fresh context)
-                     ├─ rejected → findings comment → In progress → implementer (resumed)  … max MAX_ROUNDS
-                     └─ approved → "✅ Loop completed" → stays In Review for the human
-
-moved into In Review by a human ─▶ adversarial review of the existing branch (same loop from there)
-```
-
-Every outcome that needs a person ends up in **In Review** with a comment: approved, blocked on a question, review round cap reached, CI still failing, failed, or no commits. To retry or ask for changes, comment on the issue or review the MR, then move the issue back to **To do**. The next run reuses the branch and MR, and its prompt includes the issue discussion plus every unresolved MR comment (inline diff comments carry their file and line). Resolve threads that are done so they drop out of the prompt.
-
-## Rules
-
-| Board state                                                              | Action                        |
-| ------------------------------------------------------------------------ | ----------------------------- |
-| status **To do**                                                         | start implement ⇄ review loop |
-| moved **into In Review** by a human                                      | start adversarial review      |
-| closed, unassigned, label removed, or another status while an agent runs | abort agent                   |
-| closed                                                                   | remove worktree               |
-
-- The orchestrator's own status moves never trigger anything. It records them and skips poll data that is older than its last move.
-- Agents write code and the orchestrator moves tickets: statuses, comments, push and MR are handled in code. Agents return JSON checked against a schema.
-- CI gate: after each push the orchestrator waits for every pipeline on that commit (push and MR pipelines). Failed jobs' log tails go back to the implementer, which must fix the root cause and must not skip or disable tests. If no pipeline appears within 3 minutes, the repo is treated as having no CI. CI that has not finished after 30 minutes fails the run.
-- Clones live in `repos/<project path>` and worktrees in `worktrees/` at the monorepo root (both gitignored). One git worktree per issue, at most `MAX_PARALLEL` runs at once, `AGENT_TIMEOUT_MIN` per agent.
-
-## Prompts and stats
-
-- The agents' system prompts are `prompts/implementer.md` and `prompts/reviewer.md`, read at startup. Edit them, or point `PROMPTS_DIR` at your own directory. The target repo's `CLAUDE.md` still applies on top.
-- Every finished run appends one JSON line to `stats.jsonl` (`STATS_FILE`, gitignored): outcome, model, wall time and per-call tokens, cost and turns. `pnpm nx run jjjunior:stats` prints outcome counts, success and first-pass rates, average review rounds, tokens, cost and duration, and the cache hit rate.
-
-## Setup
+It is being rewritten in Go and cannot run yet. [SPEC.md](SPEC.md) is the source of truth. So far there are the provider and harness interfaces and the lane inference.
 
 ```sh
-glab auth login              # api scope; agents and orchestrator both use glab
-cp .env.example .env
-pnpm install && pnpm nx run jjjunior:typecheck
-pnpm nx run jjjunior:dev    # Node ≥ 23.6 runs .ts natively
+pnpm nx run jjjunior:typecheck
+pnpm nx run jjjunior:test   # fails below 90% coverage
 ```
-
-## Code layout
-
-Built on [Effect 4](https://effect.website): config is read through `Config` (`AppConfig`), shared state and prompts are `Context.Service` layers (`State`, `Prompts`), `claude`/`git`/`glab` run through the `ChildProcessSpawner` (interrupting a fiber kills the process), and every run is a fiber, so aborting an issue is a fiber interrupt and `MAX_PARALLEL` is a `Semaphore`.
-
-Create the `claude` label in the group once, then add it to any issue you want an agent to take.
-
-## Known limits
-
-- Run state is kept in memory. If the process dies mid-run, the issue stays in In progress; move it back to To do.
-- When the process starts, issues already sitting in In Review are not reviewed. Only moves seen while it runs count.

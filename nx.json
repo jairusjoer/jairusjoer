@@ -25,7 +25,8 @@
       "{workspaceRoot}/tsconfig.json",
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/pnpm-workspace.yaml",
-      "{workspaceRoot}/.nvmrc"
+      "{workspaceRoot}/.nvmrc",
+      "{workspaceRoot}/.go-version"
     ]
   },
   "targetDefaults": {

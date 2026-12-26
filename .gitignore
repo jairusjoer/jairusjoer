@@ -47,7 +47,5 @@ Thumbs.db
 playwright-report
 test-results
 
-# jjjunior clones and worktrees
-/repos
-/worktrees
+# jjjunior
 /apps/jjjunior/stats.jsonl
