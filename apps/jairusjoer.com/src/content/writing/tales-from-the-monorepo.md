@@ -17,12 +17,20 @@ A monorepo is not a universal solution to issues with source control strategies.
 
 Sharing one repository is best suited for **projects that share and change together**. These projects are identifiable by their frequently updated code contracts and reliance on highly homogeneous toolchains.
 
-Conversely, not every project is suited to a monorepo if it cannot benefit from the aforementioned environment, lacks a graph-aware build system, or has processes that are not affected.
+Conversely, not every project is suited to a monorepo if it cannot benefit from the aforementioned environment or the target lacks facilities to scale, which we'll explore in [One pipeline to rule them all](#one-pipeline-to-rule-them-all).
 
-## Where to place what
+## Where I place what
 
 - What belongs in apps, and when something earns a place in packages
 - Which configs live at the root or within a project, and why
+
+```txt
+├─ apps/
+│  ├─ backend
+│  └─ frontend
+├─ packages/
+├─ eslint.config.ts/
+```
 
 ## One pipeline to rule them all
 
