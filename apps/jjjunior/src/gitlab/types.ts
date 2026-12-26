@@ -1,4 +1,4 @@
-/** A board card. Board lists are work item statuses, not labels. */
+/** A board card. Board lists are work item statuses or labels (see BOARD_LISTS). */
 export type Issue = {
   gid: string;
   iid: number;
@@ -13,6 +13,7 @@ export type Project = {
   id: number;
   path_with_namespace: string;
   ssh_url_to_repo: string;
+  http_url_to_repo: string;
   default_branch: string;
 };
 

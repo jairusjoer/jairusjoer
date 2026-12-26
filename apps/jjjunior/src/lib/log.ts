@@ -38,21 +38,29 @@ const time = () => new Date().toISOString().slice(11, 19);
 const short = (group: string, project: string) =>
   project.startsWith(group + '/') ? project.slice(group.length + 1) : project;
 
+/** Where formatted lines go; the agent dashboard replaces this when AGENT_TUI is on. */
+type Sink = (stream: 'out' | 'err', line: string) => void;
+let sink: Sink = (stream, line) => (stream === 'err' ? console.error : console.log)(line);
+
+/** Route formatted log lines somewhere else (used by the agent dashboard). */
+export const setLogSink = (next: Sink) => {
+  sink = next;
+};
+
 /** `10:32:15 [review]    web/app#42 round 1`, Vite style. Failures go to stderr. */
 export const log = (state: State, message: string, issue?: { project: string; iid: number }) =>
   Effect.gen(function* () {
     const { group } = yield* AppConfig;
     const tag = paint(state, `[${state.toLowerCase()}]`.padEnd(width));
     const subject = issue ? styleText('bold', `${short(group, issue.project)}#${issue.iid}`) + ' ' : '';
-    const write = errors.includes(state) ? console.error : console.log;
-    write(`${styleText('dim', time())} ${tag} ${subject}${message}`);
+    sink(errors.includes(state) ? 'err' : 'out', `${styleText('dim', time())} ${tag} ${subject}${message}`);
   });
 
 export const logError = (state: State, error: unknown, issue?: { project: string; iid: number }) =>
   Effect.gen(function* () {
     yield* log(state, error instanceof Error ? error.message : String(error), issue);
     if (error instanceof Error && error.stack) {
-      console.error(styleText('dim', error.stack.split('\n').slice(1).join('\n')));
+      sink('err', styleText('dim', error.stack.split('\n').slice(1).join('\n')));
     }
   });
 
@@ -72,13 +80,17 @@ export const banner = Effect.gen(function* () {
       row('Group', link(config.group)),
       row('Assignee', link(`@${config.assignee}`)),
       row('Label', config.triggerLabel ? bold(config.triggerLabel) : styleText('dim', 'none (every assigned issue)')),
+      ...(config.projectDir ? [row('Workspace', config.projectDir)] : []),
+      row('Logs', config.logsDir),
       row(
         'Polling',
         [
           `every ${config.pollIntervalMs / 1000}s`,
           `${config.maxParallel} parallel`,
+          ...(config.serialAgents ? ['serial agents'] : []),
           `${config.maxRounds} rounds`,
-          config.model,
+          config.service,
+          ...(config.model ? [config.model] : []),
         ]
           .map(bold)
           .join(styleText('dim', ' · ')),

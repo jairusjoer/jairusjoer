@@ -25,7 +25,9 @@ export const work = (issue: Issue, mode: Mode) =>
         if (Exit.isSuccess(exit)) outcome = exit.value;
         else if (Cause.hasInterrupts(exit.cause)) {
           outcome = 'aborted'; // the poller already logged the reason
-          yield* comment(issue, '⏹️ Claude Code run aborted because the issue left the workflow.').pipe(Effect.ignore);
+          yield* comment(issue, `⏹️ ${config.serviceName} run aborted because the issue left the workflow.`).pipe(
+            Effect.ignore,
+          );
         } else {
           outcome = 'failed';
           yield* handleFailure(issue, Cause.squash(exit.cause));
@@ -53,13 +55,13 @@ export const work = (issue: Issue, mode: Mode) =>
 
 const runLoop = (issue: Issue, mode: Mode, calls: Call[]) =>
   Effect.gen(function* () {
-    const { status, maxRounds } = yield* AppConfig;
+    const { status, maxRounds, serviceName } = yield* AppConfig;
     yield* log('START', mode, issue);
     if (mode === 'implement') {
       yield* moveTo(issue, status.doing);
-      yield* comment(issue, '🤖 Picked up by Claude Code — implementing.');
+      yield* comment(issue, `🤖 Picked up by ${serviceName} — implementing.`);
     } else {
-      yield* comment(issue, '🤖 Moved to review — starting adversarial review by Claude Code.');
+      yield* comment(issue, `🤖 Moved to review — starting adversarial review by ${serviceName}.`);
     }
 
     const project = yield* getProject(issue.project);
@@ -101,13 +103,13 @@ const runLoop = (issue: Issue, mode: Mode, calls: Call[]) =>
 
 const handleFailure = (issue: Issue, error: unknown) =>
   Effect.gen(function* () {
-    const { status } = yield* AppConfig;
+    const { status, serviceName } = yield* AppConfig;
     const state = yield* State;
     const message = error instanceof Error ? error.message : String(error);
     yield* logError('FAIL', error, issue);
     yield* comment(
       issue,
-      `❌ **Claude Code run failed**\n\n\`\`\`\n${message}\n\`\`\`\n\n_Move the issue back to **${status.todo}** to retry._`,
+      `❌ **${serviceName} run failed**\n\n\`\`\`\n${message}\n\`\`\`\n\n_Move the issue back to **${status.todo}** to retry._`,
     ).pipe(Effect.ignore);
     yield* moveTo(issue, status.review).pipe(Effect.catch(() => Effect.sync(() => state.failed.add(keyOf(issue)))));
   });

@@ -23,7 +23,7 @@ const stop = (issue: Issue, message: string) =>
 export const implement = (run: Run, round: number) =>
   Effect.gen(function* () {
     const { issue, project, dir } = run;
-    const { status, maxRounds } = yield* AppConfig;
+    const { status, maxRounds, serviceName } = yield* AppConfig;
     const prompts = yield* Prompts;
     for (let attempt = 1; ; attempt++) {
       const ciFix = attempt > 1 ? ` · CI fix ${attempt - 1}` : '';
@@ -34,6 +34,12 @@ export const implement = (run: Run, round: number) =>
         schema: Implementation,
         systemPrompt: prompts.implementer,
         resume: run.session,
+        label: {
+          project: issue.project,
+          iid: issue.iid,
+          phase: 'implement',
+          detail: attempt > 1 ? `round ${round} ci fix ${attempt - 1}` : `round ${round}`,
+        },
       });
       run.calls.push({ role: 'implementer', ...impl.usage });
       run.session = impl.sessionId;
@@ -42,7 +48,7 @@ export const implement = (run: Run, round: number) =>
       if (impl.output.status === 'blocked') {
         yield* stop(
           issue,
-          `❓ **Claude Code needs input** before continuing:\n\n${impl.output.question ?? run.summary}\n\n_Answer in a comment and move the issue back to **${status.todo}** to resume._`,
+          `❓ **${serviceName} needs input** before continuing:\n\n${impl.output.question ?? run.summary}\n\n_Answer in a comment and move the issue back to **${status.todo}** to resume._`,
         );
         return 'blocked';
       }

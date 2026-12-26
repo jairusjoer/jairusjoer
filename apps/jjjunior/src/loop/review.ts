@@ -21,6 +21,7 @@ export const reviewRound = (run: Run, round: number) =>
       schema: Review,
       systemPrompt: prompts.reviewer,
       readOnly: true,
+      label: { project: issue.project, iid: issue.iid, phase: 'review', detail: `round ${round}` },
     });
 
     run.calls.push({ role: 'reviewer', ...rev.usage });
