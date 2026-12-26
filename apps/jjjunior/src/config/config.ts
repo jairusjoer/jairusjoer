@@ -73,6 +73,10 @@ const settings = Effect.gen(function* () {
     pollIntervalMs: 60_000,
     reposDir: `${root}repos`,
     worktreesDir: `${root}worktrees`,
+    /** Board lists are work item statuses (`status`) or labels (`label`); issues move between them. */
+    boardLists: yield* Config.schema(Schema.Literals(['status', 'label']), 'BOARD_LISTS').pipe(
+      Config.withDefault('status'),
+    ),
     maxRounds: yield* count('MAX_ROUNDS', 3),
     maxParallel: yield* count('MAX_PARALLEL', 2),
     /** When true, agent CLI processes run one after another instead of concurrently. */

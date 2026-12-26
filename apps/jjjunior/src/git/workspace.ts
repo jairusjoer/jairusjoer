@@ -39,7 +39,9 @@ const prepare = (project: Project, issue: Issue, repo: string) =>
     const fs = yield* FileSystem.FileSystem;
     if (!(yield* fs.exists(repo))) {
       yield* fs.makeDirectory(join(repo, '..'), { recursive: true });
-      yield* run('git', ['clone', project.ssh_url_to_repo, repo]);
+      // https, not ssh: self-hosted GitLab servers often don't expose ssh; git's credential
+      // helper (set up by glab auth login) supplies the token.
+      yield* run('git', ['clone', project.http_url_to_repo, repo]);
     }
     yield* git(repo, 'fetch', '--prune', 'origin');
 

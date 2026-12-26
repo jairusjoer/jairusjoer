@@ -4,23 +4,13 @@ import { run } from '../lib/exec.ts';
 
 export class GitlabError extends Schema.TaggedError<GitlabError>()('GitlabError', { message: Schema.String }) {}
 
-/** `https://gitlab.example.com/` → `gitlab.example.com`, for glab's `--hostname`. */
-const hostname = (url: string) => {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    // Allow a bare host without a scheme.
-    let host = url.replace(/^https?:\/\//, '');
-    while (host.endsWith('/')) host = host.slice(0, -1);
-    return host;
-  }
-};
-
+/** glab's --hostname flag rejects `host:port`; the GITLAB_HOST env resolves non-standard ports. */
 const glab = <T>(args: string[], body?: object) =>
   Effect.gen(function* () {
     const { gitlabUrl } = yield* AppConfig;
-    return yield* run('glab', ['api', '--hostname', hostname(gitlabUrl), ...args, ...(body ? ['--input', '-'] : [])], {
+    return yield* run('glab', ['api', ...args, ...(body ? ['--input', '-'] : [])], {
       input: body ? JSON.stringify(body) : undefined,
+      env: { GITLAB_HOST: new URL(gitlabUrl).host },
     }).pipe(
       Effect.flatMap((out) =>
         Effect.try({

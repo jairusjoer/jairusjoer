@@ -124,3 +124,9 @@ test('counts are validated', async () => {
   await assert.rejects(load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', MAX_ROUNDS: '2.5' }));
   assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', MAX_ROUNDS: '4' })).maxRounds, 4);
 });
+
+test('board lists default to statuses and accept labels', async () => {
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me' })).boardLists, 'status');
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', BOARD_LISTS: 'label' })).boardLists, 'label');
+  await assert.rejects(load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', BOARD_LISTS: 'milestone' }));
+});

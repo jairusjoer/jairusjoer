@@ -6,13 +6,19 @@ export class ExecError extends Schema.TaggedError<ExecError>()('ExecError', { me
 const text = <E>(stream: Stream.Stream<Uint8Array, E>) => stream.pipe(Stream.decodeText(), Stream.mkString);
 
 /** Run a command and return stdout; fails with stderr on a non-zero exit. Interrupting kills the process. */
-export const run = (cmd: string, args: string[], opts: { cwd?: string; input?: string } = {}) =>
+export const run = (
+  cmd: string,
+  args: string[],
+  opts: { cwd?: string; input?: string; env?: Record<string, string> } = {},
+) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
     const handle = yield* spawner.spawn(
       ChildProcess.make(cmd, args, {
         cwd: opts.cwd,
         stdin: opts.input === undefined ? 'ignore' : Stream.make(new TextEncoder().encode(opts.input)),
+        env: opts.env,
+        extendEnv: true,
       }),
     );
     return yield* Effect.all([text(handle.stdout), text(handle.stderr), handle.exitCode], { concurrency: 'unbounded' });

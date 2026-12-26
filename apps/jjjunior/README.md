@@ -2,7 +2,7 @@
 
 Runs local agents (Claude Code or OpenCode) for cards on a GitLab group board (`GITLAB_GROUP`), with a human review at the end. The agent is selected with `AGENT_SERVICE` (`claude`, `opencode` or `llamacpp`, default `claude`); the GitLab server is selected with `GITLAB_URL` (default `https://gitlab.com`).
 
-The board's lists are **work item statuses** (To do, In progress, In Review, …), not labels. Moves are detected by polling one GraphQL query every 60 seconds. That query covers every project in the group, needs no webhook, tunnel or public endpoint, and misses nothing while the machine is off.
+The board's lists are the columns issues move between: **work item statuses** (GitLab with the status widget, default) or **labels** (`BOARD_LISTS=label`, works on every GitLab — create the three labels and add them as lists). Moves are detected by polling one GraphQL query every 60 seconds. That query covers every project in the group, needs no webhook, tunnel or public endpoint, and misses nothing while the machine is off.
 
 ## Flow
 
