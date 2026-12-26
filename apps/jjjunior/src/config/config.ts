@@ -55,6 +55,8 @@ const settings = Effect.gen(function* () {
     model: yield* resolveModel(service),
     /** GitLab server the board lives on; defaults to gitlab.com, set for self-hosted instances. */
     gitlabUrl: yield* Config.String('GITLAB_URL').pipe(Config.withDefault('https://gitlab.com')),
+    /** Whether git verifies TLS certificates for clone/push against the GitLab server. */
+    gitSslVerify: yield* Config.Boolean('GIT_SSL_VERIFY').pipe(Config.withDefault(true)),
     /** Opt-in label; only issues carrying it are touched. Empty = every assigned issue. */
     triggerLabel: yield* Config.String('TRIGGER_LABEL').pipe(Config.withDefault('claude')),
     currentIterationOnly: yield* Config.Boolean('CURRENT_ITERATION_ONLY').pipe(Config.withDefault(true)),

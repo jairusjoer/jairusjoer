@@ -4,7 +4,14 @@ import { AppConfig } from '../config/config.ts';
 import type { Issue, Project } from '../gitlab/types.ts';
 import { ExecError, run } from '../lib/exec.ts';
 
-const git = (cwd: string, ...args: string[]) => run('git', args, { cwd });
+const git = (cwd: string, ...args: string[]) =>
+  Effect.gen(function* () {
+    const { gitSslVerify } = yield* AppConfig;
+    return yield* run('git', withSslVerify(gitSslVerify, args), { cwd });
+  });
+
+/** `git -c http.sslVerify=…` prepended, so a private CA on a self-hosted instance can be allowed per call. */
+const withSslVerify = (verify: boolean, args: string[]) => (verify ? args : ['-c', 'http.sslVerify=false', ...args]);
 
 export const branchName = (issue: Issue) => `issue-${issue.iid}`;
 
@@ -37,11 +44,12 @@ export const prepareWorktree = (project: Project, issue: Issue) =>
 const prepare = (project: Project, issue: Issue, repo: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const { gitSslVerify } = yield* AppConfig;
     if (!(yield* fs.exists(repo))) {
       yield* fs.makeDirectory(join(repo, '..'), { recursive: true });
       // https, not ssh: self-hosted GitLab servers often don't expose ssh; git's credential
       // helper (set up by glab auth login) supplies the token.
-      yield* run('git', ['clone', project.http_url_to_repo, repo]);
+      yield* run('git', withSslVerify(gitSslVerify, ['clone', project.http_url_to_repo, repo]));
     }
     yield* git(repo, 'fetch', '--prune', 'origin');
 

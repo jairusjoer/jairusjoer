@@ -130,3 +130,9 @@ test('board lists default to statuses and accept labels', async () => {
   assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', BOARD_LISTS: 'label' })).boardLists, 'label');
   await assert.rejects(load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', BOARD_LISTS: 'milestone' }));
 });
+
+test('git tls verification defaults to on and can be disabled', async () => {
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me' })).gitSslVerify, true);
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', GIT_SSL_VERIFY: 'false' })).gitSslVerify, false);
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', GIT_SSL_VERIFY: 'true' })).gitSslVerify, true);
+});

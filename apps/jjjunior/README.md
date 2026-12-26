@@ -49,7 +49,7 @@ pnpm install && pnpm nx run jjjunior:typecheck
 pnpm nx run jjjunior:dev    # Node ≥ 23.6 runs .ts natively
 ```
 
-Pick the agent with `AGENT_SERVICE=claude`, `opencode` or `llamacpp` (default `claude`). The model follows the service: `CLAUDE_MODEL` (default `claude-sonnet-5-5`) or `OPENCODE_MODEL` (unset = OpenCode's default). Point `GITLAB_URL` at a self-hosted GitLab; the default `https://gitlab.com` is used otherwise.
+Pick the agent with `AGENT_SERVICE=claude`, `opencode` or `llamacpp` (default `claude`). The model follows the service: `CLAUDE_MODEL` (default `claude-sonnet-5-5`) or `OPENCODE_MODEL` (unset = OpenCode's default). Point `GITLAB_URL` at a self-hosted GitLab; the default `https://gitlab.com` is used otherwise. If that server serves TLS with a private CA, set `GIT_SSL_VERIFY=false` so git clone/push accept it (per invocation, nothing is changed machine-wide; glab's API calls validate independently).
 
 When using OpenCode, note that it has no `--append-system-prompt`/`--json-schema` flags, so the role and the JSON output contract are carried in the prompt, and read-only reviews are enforced by instruction rather than by tool restrictions.
 
