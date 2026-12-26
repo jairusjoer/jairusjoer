@@ -1,8 +1,16 @@
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Config, Context, Effect, Layer, Option, Schema } from 'effect';
 
 /** Monorepo root; clones and worktrees live there (gitignored). */
 const root = fileURLToPath(new URL('../../../../', import.meta.url));
+
+/** A directory location: absolute paths pass through; relative ones resolve against the monorepo root. */
+const dir = (name: string, fallback: string) =>
+  Config.String(name).pipe(
+    Config.withDefault(fallback),
+    Effect.map((value) => resolve(root, value)),
+  );
 
 const count = (name: string, fallback: number) =>
   Config.schema(Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10_000 })), name).pipe(
@@ -73,8 +81,9 @@ const settings = Effect.gen(function* () {
       Config.withDefault(fileURLToPath(new URL('../../stats.jsonl', import.meta.url))),
     ),
     pollIntervalMs: 60_000,
-    reposDir: `${root}repos`,
-    worktreesDir: `${root}worktrees`,
+    /** Clone and worktree locations; REPOS_DIR / WORKTREES_DIR relocate them. */
+    reposDir: yield* dir('REPOS_DIR', 'repos'),
+    worktreesDir: yield* dir('WORKTREES_DIR', 'worktrees'),
     /** Board lists are work item statuses (`status`) or labels (`label`); issues move between them. */
     boardLists: yield* Config.schema(Schema.Literals(['status', 'label']), 'BOARD_LISTS').pipe(
       Config.withDefault('status'),

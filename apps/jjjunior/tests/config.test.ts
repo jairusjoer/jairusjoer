@@ -136,3 +136,17 @@ test('git tls verification defaults to on and can be disabled', async () => {
   assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', GIT_SSL_VERIFY: 'false' })).gitSslVerify, false);
   assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', GIT_SSL_VERIFY: 'true' })).gitSslVerify, true);
 });
+
+test('clone and worktree locations can be relocated', async () => {
+  const c = await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me' });
+  assert.match(c.reposDir.replaceAll('\\', '/'), /jairusjoer\/repos$/);
+  assert.match(c.worktreesDir.replaceAll('\\', '/'), /jairusjoer\/worktrees$/);
+  const moved = await load({
+    GITLAB_GROUP: 'g',
+    ASSIGNEE: 'me',
+    REPOS_DIR: 'D:/jj-data/repos',
+    WORKTREES_DIR: 'store/worktrees',
+  });
+  assert.equal(moved.reposDir.replaceAll('\\', '/'), 'D:/jj-data/repos');
+  assert.match(moved.worktreesDir.replaceAll('\\', '/'), /jairusjoer\/store\/worktrees$/);
+});
