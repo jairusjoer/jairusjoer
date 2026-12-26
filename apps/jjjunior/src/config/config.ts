@@ -47,12 +47,13 @@ const settings = Effect.gen(function* () {
   const service = yield* Config.schema(Schema.Literals(['claude', 'opencode', 'llamacpp']), 'AGENT_SERVICE').pipe(
     Config.withDefault('claude'),
   );
-  // The dashboard is a terminal feature like Nx's TUI: on unless piped or CI, forceable either way.
+  // The dashboard is a terminal feature like Nx's TUI: on unless piped or CI, forceable either
+  // way. Raw-mode keyboard input needs BOTH streams to be a terminal, not just stdout.
   const tuiRaw = yield* Config.String('AGENT_TUI').pipe(Config.withDefault('auto'));
   if (!['auto', 'true', 'false'].includes(tuiRaw)) {
     throw new Error(`AGENT_TUI must be "auto", "true" or "false" (got "${tuiRaw}")`);
   }
-  const tui = resolveTui(tuiRaw, process.stdout.isTTY ?? false, process.env.CI);
+  const tui = resolveTui(tuiRaw, Boolean(process.stdout.isTTY && process.stdin.isTTY), process.env.CI);
   const permissionMode = yield* Config.String('PERMISSION_MODE').pipe(Config.withDefault('auto'));
   // OpenCode has no plan or manual mode; anything but auto would hang headless runs.
   if (service !== 'claude' && permissionMode !== 'auto') {

@@ -3,6 +3,7 @@ import { createElement as h, useEffect, useState } from 'react';
 import type { FunctionComponent, ReactNode } from 'react';
 import type { AgentRunsService, RunStatus, RunView } from '../agent/runs.ts';
 import { setLogSink } from '../lib/log.ts';
+import { dashboardSupported } from './support.ts';
 
 type Line = { id: number; stream: 'out' | 'err'; text: string };
 
@@ -122,6 +123,7 @@ const App = ({ runs, history }: { runs: AgentRunsService; history: Line[] }) => 
 
 /** Take over the terminal with the agent dashboard and route orchestrator log lines into it. */
 export const startDashboard = (runs: AgentRunsService) => {
+  if (!dashboardSupported()) return false;
   const history: Line[] = [];
   let seq = 0;
   setLogSink((stream, text) => {
@@ -129,4 +131,5 @@ export const startDashboard = (runs: AgentRunsService) => {
     runs.ping();
   });
   render(h(App, { runs, history }), { exitOnCtrlC: false });
+  return true;
 };
