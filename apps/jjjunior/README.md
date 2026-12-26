@@ -1,6 +1,6 @@
 # jjjunior
 
-Runs local Claude Code agents for cards on a GitLab group board (`GITLAB_GROUP`), with a human review at the end.
+Runs local agents (Claude Code or OpenCode) for cards on a GitLab group board (`GITLAB_GROUP`), with a human review at the end. The agent is selected with `AGENT_SERVICE` (`claude`, `opencode` or `llamacpp`, default `claude`); the GitLab server is selected with `GITLAB_URL` (default `https://gitlab.com`).
 
 The board's lists are **work item statuses** (To do, In progress, In Review, …), not labels. Moves are detected by polling one GraphQL query every 60 seconds. That query covers every project in the group, needs no webhook, tunnel or public endpoint, and misses nothing while the machine is off.
 
@@ -49,9 +49,33 @@ pnpm install && pnpm nx run jjjunior:typecheck
 pnpm nx run jjjunior:dev    # Node ≥ 23.6 runs .ts natively
 ```
 
+Pick the agent with `AGENT_SERVICE=claude`, `opencode` or `llamacpp` (default `claude`). The model follows the service: `CLAUDE_MODEL` (default `claude-sonnet-5-5`) or `OPENCODE_MODEL` (unset = OpenCode's default). Point `GITLAB_URL` at a self-hosted GitLab; the default `https://gitlab.com` is used otherwise.
+
+When using OpenCode, note that it has no `--append-system-prompt`/`--json-schema` flags, so the role and the JSON output contract are carried in the prompt, and read-only reviews are enforced by instruction rather than by tool restrictions.
+
+### llama.cpp backend
+
+`AGENT_SERVICE=llamacpp` runs the agents through OpenCode against a local [llama.cpp](https://github.com/ggml-org/llama.cpp) server (`llama-server`). Register the server once as a custom OpenAI-compatible provider called `llamacpp` in your global OpenCode config (`~/.config/opencode/opencode.json`):
+
+```json
+{
+  "providers": {
+    "llamacpp": {
+      "name": "llama.cpp",
+      "settings": { "baseURL": "http://localhost:8080/v1" },
+      "models": { "ternary-bonsai-2.5-27b": {} }
+    }
+  }
+}
+```
+
+Then set `OPENCODE_MODEL` to the model the server serves (check `/v1/models`; llama.cpp serves one model instance at a time). A bare alias gets the `llamacpp/` prefix automatically, so `OPENCODE_MODEL=ternary-bonsai-2.5-27b` selects `llamacpp/ternary-bonsai-2.5-27b`.
+
+Because that backend serves a single model instance, agent processes on the `llamacpp` service run **after each other** instead of concurrently: runs still overlap for git, GitLab and CI waits, but only one agent process holds the backend at a time (`SERIAL_AGENTS=true` forces this for every service; `SERIAL_AGENTS=false` turns it off).
+
 ## Code layout
 
-Built on [Effect 4](https://effect.website): config is read through `Config` (`AppConfig`), shared state and prompts are `Context.Service` layers (`State`, `Prompts`), `claude`/`git`/`glab` run through the `ChildProcessSpawner` (interrupting a fiber kills the process), and every run is a fiber, so aborting an issue is a fiber interrupt and `MAX_PARALLEL` is a `Semaphore`.
+Built on [Effect 4](https://effect.website): config is read through `Config` (`AppConfig`), shared state and prompts are `Context.Service` layers (`State`, `Prompts`), the agent (`claude`, `opencode` or `llamacpp`) runs through the `ChildProcessSpawner` gated by the `AgentQueue` (a semaphore that serializes agent processes when `serialAgents` is on), `git` and `glab` run through the `ChildProcessSpawner` too (interrupting a fiber kills the process), and every run is a fiber, so aborting an issue is a fiber interrupt and `MAX_PARALLEL` is a `Semaphore`.
 
 Create the `claude` label in the group once, then add it to any issue you want an agent to take.
 

@@ -16,6 +16,103 @@ test('defaults apply when optional vars are unset', async () => {
   assert.equal(c.triggerLabel, 'claude');
   assert.equal(c.status.review, 'In Review');
   assert.equal(c.agentTimeoutMs, 60 * 60_000);
+  assert.equal(c.service, 'claude');
+  assert.equal(c.serviceName, 'Claude Code');
+  assert.equal(c.model, 'claude-sonnet-5-5');
+  assert.equal(c.gitlabUrl, 'https://gitlab.com');
+});
+
+test('agent service is selectable and the model follows it', async () => {
+  const claude = await load({
+    GITLAB_GROUP: 'g',
+    ASSIGNEE: 'me',
+    AGENT_SERVICE: 'claude',
+    CLAUDE_MODEL: 'claude-opus-5-0',
+  });
+  assert.equal(claude.service, 'claude');
+  assert.equal(claude.model, 'claude-opus-5-0');
+  const opencode = await load({
+    GITLAB_GROUP: 'g',
+    ASSIGNEE: 'me',
+    AGENT_SERVICE: 'opencode',
+    OPENCODE_MODEL: 'llamacpp/ternary-bonsai-2.5-27b',
+  });
+  assert.equal(opencode.service, 'opencode');
+  assert.equal(opencode.serviceName, 'OpenCode');
+  assert.equal(opencode.model, 'llamacpp/ternary-bonsai-2.5-27b');
+  const opencodeDefault = await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_SERVICE: 'opencode' });
+  assert.equal(opencodeDefault.model, '');
+});
+
+test('llamacpp service runs opencode with a normalized llamacpp model', async () => {
+  const bare = await load({
+    GITLAB_GROUP: 'g',
+    ASSIGNEE: 'me',
+    AGENT_SERVICE: 'llamacpp',
+    OPENCODE_MODEL: 'ternary-bonsai-2.5-27b',
+  });
+  assert.equal(bare.service, 'llamacpp');
+  assert.equal(bare.serviceName, 'OpenCode (llama.cpp)');
+  assert.equal(bare.model, 'llamacpp/ternary-bonsai-2.5-27b');
+  const prefixed = await load({
+    GITLAB_GROUP: 'g',
+    ASSIGNEE: 'me',
+    AGENT_SERVICE: 'llamacpp',
+    OPENCODE_MODEL: 'llamacpp/qwen3.6-35b',
+  });
+  assert.equal(prefixed.model, 'llamacpp/qwen3.6-35b');
+});
+
+test('llamacpp service requires a model', async () => {
+  await assert.rejects(
+    load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_SERVICE: 'llamacpp' }),
+    /OPENCODE_MODEL is required/,
+  );
+});
+
+test('gitlab url defaults and accepts self-hosted servers', async () => {
+  const c = await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', GITLAB_URL: 'https://gitlab.example.com' });
+  assert.equal(c.gitlabUrl, 'https://gitlab.example.com');
+});
+
+test('agent service is validated', async () => {
+  await assert.rejects(load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_SERVICE: 'copilot' }), /AGENT_SERVICE/);
+});
+
+test('opencode requires permission mode auto', async () => {
+  await assert.rejects(
+    load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_SERVICE: 'opencode', PERMISSION_MODE: 'plan' }),
+    /PERMISSION_MODE must be "auto"/,
+  );
+});
+
+test('llamacpp requires permission mode auto too', async () => {
+  await assert.rejects(
+    load({
+      GITLAB_GROUP: 'g',
+      ASSIGNEE: 'me',
+      AGENT_SERVICE: 'llamacpp',
+      OPENCODE_MODEL: 'm',
+      PERMISSION_MODE: 'plan',
+    }),
+    /PERMISSION_MODE must be "auto" with the llamacpp service/,
+  );
+});
+
+test('agents run serially by default only for the llamacpp service', async () => {
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me' })).serialAgents, false);
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_SERVICE: 'opencode' })).serialAgents, false);
+  assert.equal(
+    (await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_SERVICE: 'llamacpp', OPENCODE_MODEL: 'm' })).serialAgents,
+    true,
+  );
+});
+
+test('SERIAL_AGENTS overrides the service default', async () => {
+  const env = { GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_SERVICE: 'llamacpp', OPENCODE_MODEL: 'm' };
+  assert.equal((await load({ ...env, SERIAL_AGENTS: 'false' })).serialAgents, false);
+  assert.equal((await load({ ...env, SERIAL_AGENTS: 'true' })).serialAgents, true);
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', SERIAL_AGENTS: 'true' })).serialAgents, true);
 });
 
 test('required vars are enforced', async () => {

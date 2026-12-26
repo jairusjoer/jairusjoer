@@ -77,8 +77,10 @@ export const banner = Effect.gen(function* () {
         [
           `every ${config.pollIntervalMs / 1000}s`,
           `${config.maxParallel} parallel`,
+          ...(config.serialAgents ? ['serial agents'] : []),
           `${config.maxRounds} rounds`,
-          config.model,
+          config.service,
+          ...(config.model ? [config.model] : []),
         ]
           .map(bold)
           .join(styleText('dim', ' · ')),

@@ -1,5 +1,6 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { Effect, Layer } from 'effect';
+import { AgentQueue } from './agent/queue.ts';
 import { AppConfig } from './config/config.ts';
 import { banner, logError } from './lib/log.ts';
 import { poll } from './loop/poll.ts';
@@ -18,7 +19,7 @@ const program = Effect.gen(function* () {
 });
 
 const config = AppConfig.layer;
-const live = Layer.mergeAll(State.layer, Prompts.layer).pipe(
+const live = Layer.mergeAll(State.layer, Prompts.layer, AgentQueue.layer).pipe(
   Layer.provideMerge(config),
   Layer.provideMerge(NodeServices.layer),
 );
