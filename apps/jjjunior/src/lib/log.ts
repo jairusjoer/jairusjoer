@@ -72,6 +72,7 @@ export const banner = Effect.gen(function* () {
       row('Group', link(config.group)),
       row('Assignee', link(`@${config.assignee}`)),
       row('Label', config.triggerLabel ? bold(config.triggerLabel) : styleText('dim', 'none (every assigned issue)')),
+      ...(config.projectDir ? [row('Workspace', config.projectDir)] : []),
       row(
         'Polling',
         [

@@ -53,6 +53,12 @@ const settings = Effect.gen(function* () {
   const serialAgents = yield* Config.option(Config.Boolean('SERIAL_AGENTS')).pipe(
     Effect.map(Option.getOrElse(() => service === 'llamacpp')),
   );
+  // In-place mode: JJJunior works directly in this existing checkout instead of its own clones.
+  const projectDir = yield* Config.option(Config.String('PROJECT_DIR')).pipe(Effect.map(Option.getOrNull));
+  const maxParallel = yield* count('MAX_PARALLEL', 2);
+  if (projectDir !== null && maxParallel > 1) {
+    throw new Error('PROJECT_DIR requires MAX_PARALLEL=1: one working directory hosts one issue at a time');
+  }
   return {
     group: yield* Config.String('GITLAB_GROUP'),
     assignee: yield* Config.String('ASSIGNEE'),
@@ -84,12 +90,14 @@ const settings = Effect.gen(function* () {
     /** Clone and worktree locations; REPOS_DIR / WORKTREES_DIR relocate them. */
     reposDir: yield* dir('REPOS_DIR', 'repos'),
     worktreesDir: yield* dir('WORKTREES_DIR', 'worktrees'),
+    /** Existing checkout JJJunior works in directly (PROJECT_DIR); null = manage its own clones. */
+    projectDir,
     /** Board lists are work item statuses (`status`) or labels (`label`); issues move between them. */
     boardLists: yield* Config.schema(Schema.Literals(['status', 'label']), 'BOARD_LISTS').pipe(
       Config.withDefault('status'),
     ),
     maxRounds: yield* count('MAX_ROUNDS', 3),
-    maxParallel: yield* count('MAX_PARALLEL', 2),
+    maxParallel,
     /** When true, agent CLI processes run one after another instead of concurrently. */
     serialAgents,
     /** How long to wait for CI on a pushed commit. */

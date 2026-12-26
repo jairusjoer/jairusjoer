@@ -137,6 +137,18 @@ test('git tls verification defaults to on and can be disabled', async () => {
   assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', GIT_SSL_VERIFY: 'true' })).gitSslVerify, true);
 });
 
+test('PROJECT_DIR enables in-place work and demands single flight', async () => {
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me' })).projectDir, null);
+  assert.equal(
+    (await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', PROJECT_DIR: 'C:/src/depguard', MAX_PARALLEL: '1' })).projectDir,
+    'C:/src/depguard',
+  );
+  await assert.rejects(
+    load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', PROJECT_DIR: 'C:/src/depguard', MAX_PARALLEL: '2' }),
+    /PROJECT_DIR requires MAX_PARALLEL=1/,
+  );
+});
+
 test('clone and worktree locations can be relocated', async () => {
   const c = await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me' });
   assert.match(c.reposDir.replaceAll('\\', '/'), /jairusjoer\/repos$/);

@@ -57,6 +57,7 @@ const handleIssue = (issue: Issue, firstPoll: boolean) =>
 const handleGone = (key: string, issue: Issue) =>
   Effect.gen(function* () {
     const { seen, running, failed } = yield* State;
+    const { projectDir } = yield* AppConfig;
     seen.delete(key);
     failed.delete(key);
     const active = running.get(key);
@@ -65,7 +66,7 @@ const handleGone = (key: string, issue: Issue) =>
     if (!(yield* isClosed(issue).pipe(Effect.catch(() => Effect.succeed(false))))) return;
     if (active) yield* Fiber.await(active);
     yield* removeWorktree(yield* getProject(issue.project), issue).pipe(
-      Effect.andThen(log('CLEANUP', 'closed, worktree removed', issue)),
+      Effect.andThen(log('CLEANUP', projectDir ? 'closed, workspace released' : 'closed, worktree removed', issue)),
       Effect.catch((e) => logError('FAIL', e, issue)),
     );
   });
