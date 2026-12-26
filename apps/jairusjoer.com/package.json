@@ -7,6 +7,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "typecheck": "astro check",
+    "sync": "astro sync",
     "astro": "astro",
     "install-browsers": "playwright install --with-deps chromium",
     "install-deps": "playwright install-deps chromium",

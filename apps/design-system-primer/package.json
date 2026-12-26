@@ -12,6 +12,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "typecheck": "astro check",
+    "sync": "astro sync",
     "test": "node --test --experimental-test-coverage --test-coverage-lines=90 tests/"
   },
   "dependencies": {

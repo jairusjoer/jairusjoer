@@ -18,6 +18,7 @@
     },
     "lint:eslint": {
       "command": "eslint --fix --no-warn-ignored .",
+      "dependsOn": [{ "projects": "*", "target": "sync" }],
       "configurations": {
         "check": {
           "command": "eslint --no-warn-ignored ."
