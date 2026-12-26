@@ -39,10 +39,20 @@ const resolveModel = (service: Service) =>
     return raw.startsWith('llamacpp/') ? raw : `llamacpp/${raw}`;
   });
 
+/** `auto` follows the terminal (on for TTYs, off in CI); `true`/`false` force it. Exported for tests. */
+export const resolveTui = (raw: string, isTTY: boolean, ci: string | undefined) =>
+  raw === 'auto' ? isTTY && ci === undefined : raw === 'true';
+
 const settings = Effect.gen(function* () {
   const service = yield* Config.schema(Schema.Literals(['claude', 'opencode', 'llamacpp']), 'AGENT_SERVICE').pipe(
     Config.withDefault('claude'),
   );
+  // The dashboard is a terminal feature like Nx's TUI: on unless piped or CI, forceable either way.
+  const tuiRaw = yield* Config.String('AGENT_TUI').pipe(Config.withDefault('auto'));
+  if (!['auto', 'true', 'false'].includes(tuiRaw)) {
+    throw new Error(`AGENT_TUI must be "auto", "true" or "false" (got "${tuiRaw}")`);
+  }
+  const tui = resolveTui(tuiRaw, process.stdout.isTTY ?? false, process.env.CI);
   const permissionMode = yield* Config.String('PERMISSION_MODE').pipe(Config.withDefault('auto'));
   // OpenCode has no plan or manual mode; anything but auto would hang headless runs.
   if (service !== 'claude' && permissionMode !== 'auto') {
@@ -86,6 +96,10 @@ const settings = Effect.gen(function* () {
     statsFile: yield* Config.String('STATS_FILE').pipe(
       Config.withDefault(fileURLToPath(new URL('../../stats.jsonl', import.meta.url))),
     ),
+    /** Directory for agent process logs; one file per spawned agent CLI. */
+    logsDir: yield* dir('LOGS_DIR', 'logs'),
+    /** Interactive agent dashboard; `auto` means on for terminals, off in CI or piped output. */
+    tui,
     pollIntervalMs: 60_000,
     /** Clone and worktree locations; REPOS_DIR / WORKTREES_DIR relocate them. */
     reposDir: yield* dir('REPOS_DIR', 'repos'),

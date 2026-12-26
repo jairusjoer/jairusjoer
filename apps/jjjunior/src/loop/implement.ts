@@ -34,6 +34,12 @@ export const implement = (run: Run, round: number) =>
         schema: Implementation,
         systemPrompt: prompts.implementer,
         resume: run.session,
+        label: {
+          project: issue.project,
+          iid: issue.iid,
+          phase: 'implement',
+          detail: attempt > 1 ? `round ${round} ci fix ${attempt - 1}` : `round ${round}`,
+        },
       });
       run.calls.push({ role: 'implementer', ...impl.usage });
       run.session = impl.sessionId;

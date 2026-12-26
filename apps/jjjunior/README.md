@@ -38,6 +38,8 @@ Every outcome that needs a person ends up in **In Review** with a comment: appro
 ## Prompts and stats
 
 - The agents' system prompts are `prompts/implementer.md` and `prompts/reviewer.md`, read at startup. Edit them, or point `PROMPTS_DIR` at your own directory. The target repo's `CLAUDE.md` still applies on top.
+- Every agent process's output is tee'd to a log file under `logs/` (`LOGS_DIR`, gitignored), one per agent call, named `<project>/<iid>-<phase>-<detail>.log`; stderr lines carry an `[err] ` prefix and each file ends with a `[run …]` marker. Read the current state of an implementation with `tail -f`, dig out errors after the fact, or audit aborted runs — captures survive timeouts, aborts and invalid-JSON crashes that the console never shows.
+- With `AGENT_TUI=auto` (default) the console becomes a dashboard over the running agent processes, nx-style: every orchestrator line is appended above a list of runs with status, duration and the newest output line. `↑/↓` or `j`/`k` select a run, `space` opens its live log (scrollable, red for stderr), `esc` closes, `?` toggles the key reference, `ctrl+c` quits. Like nx's TUI it is off for piped output and CI; `AGENT_TUI=true`/`false` force it either way.
 - Every finished run appends one JSON line to `stats.jsonl` (`STATS_FILE`, gitignored): outcome, model, wall time and per-call tokens, cost and turns. `pnpm nx run jjjunior:stats` prints outcome counts, success and first-pass rates, average review rounds, tokens, cost and duration, and the cache hit rate.
 
 ## Setup
@@ -75,7 +77,7 @@ Because that backend serves a single model instance, agent processes on the `lla
 
 ## Code layout
 
-Built on [Effect 4](https://effect.website): config is read through `Config` (`AppConfig`), shared state and prompts are `Context.Service` layers (`State`, `Prompts`), the agent (`claude`, `opencode` or `llamacpp`) runs through the `ChildProcessSpawner` gated by the `AgentQueue` (a semaphore that serializes agent processes when `serialAgents` is on), `git` and `glab` run through the `ChildProcessSpawner` too (interrupting a fiber kills the process), and every run is a fiber, so aborting an issue is a fiber interrupt and `MAX_PARALLEL` is a `Semaphore`.
+Built on [Effect 4](https://effect.website): config is read through `Config` (`AppConfig`), shared state and prompts are `Context.Service` layers (`State`, `Prompts`), the agent (`claude`, `opencode` or `llamacpp`) runs through the `ChildProcessSpawner` gated by the `AgentQueue` (a semaphore that serializes agent processes when `serialAgents` is on), `git` and `glab` run through the `ChildProcessSpawner` too (interrupting a fiber kills the process), and every run is a fiber, so aborting an issue is a fiber interrupt and `MAX_PARALLEL` is a `Semaphore`. Labelled agent calls tee their process output through `AgentRuns` (`LOGS_DIR`, dashboard), and when `AGENT_TUI` is on the console is an [ink](https://github.com/vadimdemedes/ink) dashboard (`tui/app.ts`, written without JSX so Node's native TypeScript support can run it) fed by the same registry.
 
 Create the `claude` label in the group once, then add it to any issue you want an agent to take.
 

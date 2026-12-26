@@ -51,3 +51,5 @@ test-results
 /repos
 /worktrees
 /apps/jjjunior/stats.jsonl
+# jjjunior agent process logs
+/logs

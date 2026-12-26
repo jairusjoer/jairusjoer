@@ -118,7 +118,7 @@ export const runOpencode = <S extends Schema.Top>(opts: AgentOptions<S>, config:
     if (opts.resume) args.push('--session', opts.resume);
     if (config.permissionMode === 'auto') args.push('--auto');
 
-    const out = yield* run('opencode', args, { cwd: opts.cwd, input: buildPrompt(opts) }).pipe(
+    const out = yield* run('opencode', args, { cwd: opts.cwd, input: buildPrompt(opts), onLine: opts.onLine }).pipe(
       Effect.timeoutOrElse({
         duration: config.agentTimeoutMs,
         orElse: () =>

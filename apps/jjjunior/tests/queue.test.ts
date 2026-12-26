@@ -4,6 +4,7 @@ import { ConfigProvider, Deferred, Effect, Fiber, Layer, Ref, Schema, Sink, Stre
 import { ChildProcessSpawner } from 'effect/process';
 import { AgentQueue } from '../src/agent/queue.ts';
 import { runAgent } from '../src/agent/run.ts';
+import { AgentRuns } from '../src/agent/runs.ts';
 import { type AgentOptions } from '../src/agent/types.ts';
 import { AppConfig } from '../src/config/config.ts';
 
@@ -90,9 +91,9 @@ const gated = (stdout: string) =>
     };
   });
 
-/** AppConfig + AgentQueue + the gated spawner, with env-based config, wired like main.ts. */
+/** AppConfig + AgentQueue + AgentRuns + the gated spawner, with env-based config, wired like main.ts. */
 const live = (env: Record<string, string>, spawner: Layer.Layer<ChildProcessSpawner.ChildProcessSpawner>) =>
-  Layer.mergeAll(AgentQueue.layer, spawner).pipe(
+  Layer.mergeAll(AgentQueue.layer, AgentRuns.layer, spawner).pipe(
     Layer.provideMerge(AppConfig.layer),
     Layer.provideMerge(ConfigProvider.layer(ConfigProvider.fromEnv({ env }))),
   );

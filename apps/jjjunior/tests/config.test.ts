@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ConfigProvider, Effect } from 'effect';
-import { AppConfig } from '../src/config/config.ts';
+import { AppConfig, resolveTui } from '../src/config/config.ts';
 
 const load = (env: Record<string, string>) =>
   Effect.runPromise(
@@ -161,4 +161,20 @@ test('clone and worktree locations can be relocated', async () => {
   });
   assert.equal(moved.reposDir.replaceAll('\\', '/'), 'D:/jj-data/repos');
   assert.match(moved.worktreesDir.replaceAll('\\', '/'), /jairusjoer\/store\/worktrees$/);
+});
+
+test('agent logs live under LOGS_DIR and the dashboard follows AGENT_TUI', async () => {
+  const c = await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me' });
+  assert.match(c.logsDir.replaceAll('\\', '/'), /jairusjoer\/logs$/);
+  const moved = await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', LOGS_DIR: 'store/logs' });
+  assert.match(moved.logsDir.replaceAll('\\', '/'), /jairusjoer\/store\/logs$/);
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_TUI: 'true' })).tui, true);
+  assert.equal((await load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_TUI: 'false' })).tui, false);
+  // `auto` is resolved from the terminal, so only the forced values flow through config.
+  assert.equal(resolveTui('auto', true, undefined), true);
+  assert.equal(resolveTui('auto', false, undefined), false);
+  assert.equal(resolveTui('auto', true, '1'), false);
+  assert.equal(resolveTui('true', false, undefined), true);
+  assert.equal(resolveTui('false', true, undefined), false);
+  await assert.rejects(load({ GITLAB_GROUP: 'g', ASSIGNEE: 'me', AGENT_TUI: 'maybe' }), /AGENT_TUI/);
 });

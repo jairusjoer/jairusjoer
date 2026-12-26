@@ -42,7 +42,7 @@ export const runClaude = <S extends Schema.Top>(opts: AgentOptions<S>, config: A
     if (opts.resume) args.push('--resume', opts.resume);
     if (opts.readOnly) args.push('--disallowedTools', 'Edit', 'Write', 'NotebookEdit');
 
-    const out = yield* run('claude', args, { cwd: opts.cwd, input: opts.prompt }).pipe(
+    const out = yield* run('claude', args, { cwd: opts.cwd, input: opts.prompt, onLine: opts.onLine }).pipe(
       Effect.timeoutOrElse({
         duration: config.agentTimeoutMs,
         orElse: () =>
