@@ -49,3 +49,4 @@ test-results
 
 # jjjunior
 /apps/jjjunior/stats.jsonl
+/apps/jjjunior/config.json
