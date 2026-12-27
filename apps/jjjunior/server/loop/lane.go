@@ -3,6 +3,7 @@ package loop
 
 import (
 	"slices"
+	"time"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
 )
@@ -10,6 +11,7 @@ import (
 // Lane is where an issue stands.
 type Lane string
 
+// The lanes.
 const (
 	ToDo   Lane = "to do"
 	Rework Lane = "rework"
@@ -20,6 +22,7 @@ const (
 // Action is what the server does about it.
 type Action string
 
+// The actions.
 const (
 	Implement      Action = "implement"
 	Verify         Action = "verify" // wait for CI, then review
@@ -36,49 +39,56 @@ type Facts struct {
 
 // Decision is the lane of an issue and what follows from it.
 type Decision struct {
-	Lane   Lane
-	Action Action
-	Round  int // review rounds used; 0 again after human feedback
+	Lane     Lane
+	Action   Action
+	Round    int       // review rounds used; 0 again after human feedback
+	Reviewed string    // commit of the last review
+	Seen     time.Time // newest human comment
 }
 
 // Infer derives the lane from facts alone. The first matching rule wins.
 func Infer(facts Facts) Decision {
 	comments := slices.Clone(facts.Comments)
-	// Issue and review comments arrive as two lists.
+	// Issue and review comments arrive as separate lists.
 	slices.SortStableFunc(comments, func(a, b provider.Comment) int { return a.CreatedAt.Compare(b.CreatedAt) })
 
 	var last, review *Marker
-	var feedback bool // a human wrote after the last marker
+	var seen time.Time
 	for _, comment := range comments {
-		marker, ok := parseMarker(comment.Body)
-		if !ok {
-			feedback = last != nil
-			continue
-		}
-		last, feedback = &marker, false
-		if marker.State == Approved || marker.State == ChangesRequested {
-			review = &marker
+		// Only jjjunior's own account can write a marker; anybody else's is text.
+		if marker, ok := parseMarker(comment.Body); ok && comment.Own {
+			last = &marker
+			if marker.State == Approved || marker.State == ChangesRequested {
+				review = &marker
+			}
+		} else {
+			seen = comment.CreatedAt
 		}
 	}
+	// Marker times are in milliseconds, so compare at that precision.
+	feedback := last != nil && seen.Truncate(time.Millisecond).After(last.Seen)
 
-	var round int
+	d := Decision{Seen: seen}
 	if last != nil && !feedback {
-		round = last.Round
+		d.Round = last.Round
 	}
-	decide := func(lane Lane, action Action) Decision { return Decision{lane, action, round} }
+	if review != nil {
+		d.Reviewed = review.SHA
+	}
 
 	switch {
 	case facts.Closed:
-		return decide(Done, RemoveWorktree)
+		d.Lane, d.Action = Done, RemoveWorktree
 	case feedback:
-		return decide(Rework, Implement)
+		d.Lane, d.Action = Rework, Implement
 	case last != nil && (last.State == Approved || last.State == NeedsHuman):
-		return decide(Review, Wait)
+		d.Lane, d.Action = Review, Wait
 	case facts.Change != nil && (review == nil || review.SHA != facts.Change.Head):
-		return decide(Review, Verify)
+		d.Lane, d.Action = Review, Verify
 	case review != nil && review.State == ChangesRequested:
-		return decide(Rework, Implement)
+		d.Lane, d.Action = Rework, Implement
 	default:
-		return decide(ToDo, Implement)
+		d.Lane, d.Action = ToDo, Implement
 	}
+	return d
 }

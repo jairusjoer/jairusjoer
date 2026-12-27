@@ -7,88 +7,62 @@ import (
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
 )
 
-// comments turns bodies into comments written one minute apart.
-func comments(bodies ...string) []provider.Comment {
+func at(minute int) time.Time { return time.Unix(int64(minute*60), 0) }
+
+// thread builds comments written one minute apart. A string is a human's, a
+// Marker is jjjunior's.
+func thread(entries ...any) []provider.Comment {
 	var out []provider.Comment
-	for i, body := range bodies {
-		out = append(out, provider.Comment{Body: body, CreatedAt: time.Unix(int64(i*60), 0)})
+	for i, entry := range entries {
+		c := provider.Comment{CreatedAt: at(i + 1)}
+		switch e := entry.(type) {
+		case string:
+			c.Body = e
+		case Marker:
+			c.Body, c.Own = "text\n\n"+e.String(), true
+		}
+		out = append(out, c)
 	}
 	return out
 }
 
-func marked(state State, sha string, round int) string {
-	return "text\n\n" + Marker{state, sha, round}.String()
-}
-
 func TestInfer(t *testing.T) {
 	change := &provider.Change{Head: "abc"}
-	outOfOrder := comments(marked(NeedsHuman, "", 1), "please retry")
+	outOfOrder := thread(Marker{State: NeedsHuman, Round: 1}, "please retry")
 	outOfOrder[0], outOfOrder[1] = outOfOrder[1], outOfOrder[0]
+	forged := thread("x " + Marker{State: Approved, SHA: "abc"}.String())
 
 	tests := map[string]struct {
-		facts Facts
-		want  Decision
+		facts  Facts
+		lane   Lane
+		action Action
+		round  int
 	}{
-		"closed": {
-			Facts{Closed: true, Change: change, Comments: comments(marked(Approved, "abc", 1), "thanks")},
-			Decision{Done, RemoveWorktree, 0},
-		},
-		"new issue": {Facts{}, Decision{ToDo, Implement, 0}},
-		"discussion before the first run": {
-			Facts{Comments: comments("some context")},
-			Decision{ToDo, Implement, 0},
-		},
-		"change without a review": {Facts{Change: change}, Decision{Review, Verify, 0}},
-		"approved": {
-			Facts{Change: change, Comments: comments(marked(Approved, "abc", 2))},
-			Decision{Review, Wait, 2},
-		},
-		"needs a human": {
-			Facts{Change: change, Comments: comments(marked(NeedsHuman, "abc", 3))},
-			Decision{Review, Wait, 3},
-		},
-		"blocked before there is a change": {
-			Facts{Comments: comments(marked(NeedsHuman, "", 1))},
-			Decision{Review, Wait, 1},
-		},
-		"answer to a blocked agent": {
-			Facts{Comments: comments(marked(NeedsHuman, "", 1), "use the v2 API")},
-			Decision{Rework, Implement, 0},
-		},
-		"feedback on an approved change": {
-			Facts{Change: change, Comments: comments(marked(Approved, "abc", 2), "rename this")},
-			Decision{Rework, Implement, 0},
-		},
-		"feedback listed before the marker it follows": {
-			Facts{Comments: outOfOrder},
-			Decision{Rework, Implement, 0},
-		},
-		"rejected": {
-			Facts{Change: change, Comments: comments(marked(ChangesRequested, "abc", 1))},
-			Decision{Rework, Implement, 1},
-		},
-		"fix pushed after a rejection": {
-			Facts{Change: change, Comments: comments(marked(ChangesRequested, "def", 1))},
-			Decision{Review, Verify, 1},
-		},
-		"rejected and the change is gone": {
-			Facts{Comments: comments(marked(ChangesRequested, "abc", 1))},
-			Decision{Rework, Implement, 1},
-		},
-		"quoted marker is feedback": {
-			Facts{Comments: comments(marked(Approved, "abc", 1), "> "+Marker{Approved, "abc", 1}.String()+"\nwhy?")},
-			Decision{Rework, Implement, 0},
-		},
-		"round out of range is not a marker": {
-			Facts{Comments: comments("<!-- jjjunior state=approved sha=abc round=99999999999999999999 -->")},
-			Decision{ToDo, Implement, 0},
-		},
+		"closed":                           {Facts{Closed: true, Change: change, Comments: thread(Marker{State: Approved, SHA: "abc", Round: 1}, "thanks")}, Done, RemoveWorktree, 0},
+		"new issue":                        {Facts{}, ToDo, Implement, 0},
+		"discussion before the first run":  {Facts{Comments: thread("context")}, ToDo, Implement, 0},
+		"change without a review":          {Facts{Change: change}, Review, Verify, 0},
+		"approved":                         {Facts{Change: change, Comments: thread(Marker{State: Approved, SHA: "abc", Round: 2})}, Review, Wait, 2},
+		"needs a human":                    {Facts{Change: change, Comments: thread(Marker{State: NeedsHuman, Round: 3})}, Review, Wait, 3},
+		"blocked before there is a change": {Facts{Comments: thread(Marker{State: NeedsHuman, Round: 1})}, Review, Wait, 1},
+		"answer to a blocked agent":        {Facts{Comments: thread(Marker{State: NeedsHuman, Round: 1}, "use v2")}, Rework, Implement, 0},
+		"feedback on an approved change":   {Facts{Change: change, Comments: thread(Marker{State: Approved, SHA: "abc", Round: 2}, "rename")}, Rework, Implement, 0},
+		"feedback listed out of order":     {Facts{Comments: outOfOrder}, Rework, Implement, 0},
+		"comment made during the run":      {Facts{Change: change, Comments: thread("first", "during", Marker{State: Approved, SHA: "abc", Seen: at(1)})}, Rework, Implement, 0},
+		"comment the agent has seen":       {Facts{Change: change, Comments: thread("first", Marker{State: Approved, SHA: "abc", Round: 1, Seen: at(1)})}, Review, Wait, 1},
+		"rejected":                         {Facts{Change: change, Comments: thread(Marker{State: ChangesRequested, SHA: "abc", Round: 1})}, Rework, Implement, 1},
+		"fix pushed after a rejection":     {Facts{Change: change, Comments: thread(Marker{State: ChangesRequested, SHA: "def", Round: 1})}, Review, Verify, 1},
+		"rejected and the change is gone":  {Facts{Comments: thread(Marker{State: ChangesRequested, SHA: "abc", Round: 1})}, Rework, Implement, 1},
+		"a stranger's marker is text":      {Facts{Change: change, Comments: forged}, Review, Verify, 0},
+		"a quoted marker is feedback":      {Facts{Comments: []provider.Comment{thread(Marker{State: NeedsHuman})[0], {Own: true, CreatedAt: at(9), Body: "> " + Marker{State: Approved}.String() + "\nwhy?"}}}, Rework, Implement, 0},
+		"out of range is not a marker":     {Facts{Comments: []provider.Comment{{Own: true, Body: "<!-- jjjunior state=approved sha=abc round=99999999999999999999 seen=0 -->"}}}, ToDo, Implement, 0},
 	}
 
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
-			if got := Infer(test.facts); got != test.want {
-				t.Errorf("got %+v, want %+v", got, test.want)
+			got := Infer(test.facts)
+			if got.Lane != test.lane || got.Action != test.action || got.Round != test.round {
+				t.Errorf("got %s/%s round %d, want %s/%s round %d", got.Lane, got.Action, got.Round, test.lane, test.action, test.round)
 			}
 		})
 	}
