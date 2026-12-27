@@ -14,8 +14,9 @@ import (
 type GitHub struct {
 	api api
 
-	mu   sync.Mutex
-	user string
+	mu     sync.Mutex
+	user   string
+	access accessCache
 }
 
 // NewGitHub returns the GitHub provider.
@@ -116,12 +117,24 @@ type githubComment struct {
 	}
 }
 
-// trusted reports whether an author_association means write access.
-func trusted(association string) bool {
-	return slices.Contains([]string{"OWNER", "MEMBER", "COLLABORATOR"}, association)
+// mayWrite reports whether a person can push to the repository. Members and
+// collaborators can also be limited to reading or triage, so the association
+// only rules out strangers without asking.
+func (g *GitHub) mayWrite(ctx context.Context, repo, login, association string) (bool, error) {
+	if !slices.Contains([]string{"OWNER", "MEMBER", "COLLABORATOR"}, association) {
+		return false, nil
+	}
+	return g.access.mayWrite(repo, login, func() (bool, error) {
+		var found struct{ Permission string } // maintain reads as write, triage as read
+		err := g.api.get(ctx, "repos/"+repo+"/collaborators/"+url.PathEscape(login)+"/permission", &found)
+		if err != nil && !strings.Contains(err.Error(), "HTTP 404") {
+			return false, err
+		}
+		return found.Permission == "admin" || found.Permission == "write", nil
+	})
 }
 
-const threadsQuery = `query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{isResolved comments(last:50){nodes{body path line originalLine publishedAt authorAssociation author{login __typename}}}}}}}}`
+const threadsQuery = `query($owner:String!,$name:String!,$number:Int!,$endCursor:String){repository(owner:$owner,name:$name){pullRequest(number:$number){reviewThreads(first:100,after:$endCursor){pageInfo{hasNextPage endCursor} nodes{isResolved comments(last:50){nodes{body state path line originalLine publishedAt authorAssociation author{login __typename}}}}}}}}`
 
 type githubThreads struct {
 	Repository struct {
@@ -135,7 +148,7 @@ type githubThreads struct {
 					IsResolved bool
 					Comments   struct {
 						Nodes []struct {
-							Body, Path         string
+							Body, State, Path  string
 							Line, OriginalLine int
 							PublishedAt        time.Time
 							AuthorAssociation  string
@@ -159,11 +172,19 @@ func (g *GitHub) Comments(ctx context.Context, issue Issue, change *Change) ([]C
 		return nil, err
 	}
 	var comments []Comment
-	add := func(c Comment, association, userType string) {
+	add := func(c Comment, association, userType string) error {
 		c.Own = strings.EqualFold(c.Author, me)
-		if c.Own || (userType != "Bot" && trusted(association)) {
-			comments = append(comments, c)
+		if !c.Own {
+			if userType == "Bot" {
+				return nil
+			}
+			trusted, err := g.mayWrite(ctx, issue.Repo, c.Author, association)
+			if err != nil || !trusted {
+				return err
+			}
 		}
+		comments = append(comments, c)
+		return nil
 	}
 	paths := []string{fmt.Sprintf("repos/%s/issues/%d/comments?per_page=100", issue.Repo, issue.Number)}
 	if change != nil {
@@ -184,7 +205,9 @@ func (g *GitHub) Comments(ctx context.Context, issue Issue, change *Change) ([]C
 			if !c.SubmittedAt.IsZero() {
 				created = c.SubmittedAt
 			}
-			add(Comment{Author: c.User.Login, Body: c.Body, CreatedAt: created}, c.Association, c.User.Type)
+			if err := add(Comment{Author: c.User.Login, Body: c.Body, CreatedAt: created}, c.Association, c.User.Type); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if change == nil {
@@ -207,12 +230,17 @@ func (g *GitHub) Comments(ctx context.Context, issue Issue, change *Change) ([]C
 				continue
 			}
 			for _, c := range thread.Comments.Nodes {
+				if c.State == "PENDING" { // a draft nobody has submitted
+					continue
+				}
 				line := c.Line
 				if line == 0 {
 					line = c.OriginalLine
 				}
-				add(Comment{Author: c.Author.Login, Body: c.Body, Where: fmt.Sprintf("%s:%d", c.Path, line), CreatedAt: c.PublishedAt},
-					c.AuthorAssociation, c.Author.Typename)
+				comment := Comment{Author: c.Author.Login, Body: c.Body, Where: fmt.Sprintf("%s:%d", c.Path, line), CreatedAt: c.PublishedAt}
+				if err := add(comment, c.AuthorAssociation, c.Author.Typename); err != nil {
+					return nil, err
+				}
 			}
 		}
 		if !threads.PageInfo.HasNextPage {
@@ -351,6 +379,39 @@ func (g *GitHub) EnsureChange(ctx context.Context, issue Issue, branch, base str
 	return created.change(), nil
 }
 
+type githubRun struct {
+	ID         int
+	Name       string
+	Status     string
+	Conclusion string
+	Event      string
+	WorkflowID int    `json:"workflow_id"`
+	SuiteID    int    `json:"check_suite_id"`
+	HTMLURL    string `json:"html_url"`
+}
+
+// trigger is what a later run has to share with this one to replace it.
+func (r githubRun) trigger() string { return fmt.Sprintf("%d/%s", r.WorkflowID, r.Event) }
+
+// latestChecks drops the failures that a later success of the same check has
+// replaced, as when a workflow runs again after an edit of the pull request.
+func latestChecks(checks []githubCheck, runs []githubRun) []githubCheck {
+	triggers := map[int]string{} // by check suite
+	for _, r := range runs {
+		triggers[r.SuiteID] = r.trigger()
+	}
+	key := func(c githubCheck) string { return c.App.Slug + "/" + triggers[c.CheckSuite.ID] + "/" + c.Name }
+	passed := map[string]int{} // newest successful check
+	for _, c := range checks {
+		if c.Conclusion == "success" {
+			passed[key(c)] = max(passed[key(c)], c.ID)
+		}
+	}
+	return slices.DeleteFunc(checks, func(c githubCheck) bool {
+		return c.Status == "completed" && c.Conclusion != "success" && c.ID < passed[key(c)]
+	})
+}
+
 type githubCheck struct {
 	ID         int
 	Name       string
@@ -358,6 +419,7 @@ type githubCheck struct {
 	Conclusion string
 	DetailsURL string `json:"details_url"`
 	App        struct{ Slug string }
+	CheckSuite struct{ ID int } `json:"check_suite"`
 	Output     struct{ Title, Summary, Text string }
 }
 
@@ -385,32 +447,59 @@ func (g *GitHub) CI(ctx context.Context, repo string, change Change) (CI, error)
 		return CI{}, err
 	}
 	var workflows struct {
-		Runs []struct {
-			Name       string
-			Status     string
-			Conclusion string
-			HTMLURL    string `json:"html_url"`
-		} `json:"workflow_runs"`
+		Runs []githubRun `json:"workflow_runs"`
 	}
 	if err := g.api.get(ctx, base+"/actions/runs?per_page=100&head_sha="+sha, &workflows); err != nil {
 		return CI{}, err
 	}
 
 	if len(checks)+len(combined.Statuses)+len(workflows.Runs) == 0 {
-		return CI{State: CINone}, nil
+		return g.unlessConflicted(ctx, base, change, CI{State: CINone})
 	}
+	waiting := "" // why a run waits for a person
 	for _, w := range workflows.Runs {
-		if w.Status != "completed" {
+		switch w.Status {
+		case "completed":
+		case "waiting": // on a deployment protection rule
+			var pending []struct{ Reviewers []struct{} }
+			if err := g.api.get(ctx, fmt.Sprintf("%s/actions/runs/%d/pending_deployments", base, w.ID), &pending); err != nil {
+				return CI{}, err
+			}
+			// Without reviewers it is a timer or another service, which end by themselves.
+			if !slices.ContainsFunc(pending, func(p struct{ Reviewers []struct{} }) bool { return len(p.Reviewers) > 0 }) {
+				return CI{State: CIRunning}, nil
+			}
+			waiting = fmt.Sprintf("Workflow %q waits for a deployment review: %s", w.Name, w.HTMLURL)
+		default:
 			return CI{State: CIRunning}, nil
 		}
 	}
-	var failed []githubCheck
+	var failed, cancelled []githubCheck
 	var logs strings.Builder
-	for _, c := range checks {
+	succeeded := map[string]bool{}  // app and name
+	succeededRuns := map[int]bool{} // by check suite
+	for _, w := range workflows.Runs {
+		succeededRuns[w.SuiteID] = w.Conclusion == "success"
+	}
+	current := latestChecks(checks, workflows.Runs)
+	for _, c := range current {
+		// A job that is allowed to fail leaves its workflow successful.
+		if c.App.Slug == "github-actions" && c.Conclusion == "failure" && succeededRuns[c.CheckSuite.ID] {
+			continue
+		}
+		if c.Status == "waiting" && waiting != "" && c.App.Slug == "github-actions" {
+			continue
+		}
 		if c.Status != "completed" {
 			return CI{State: CIRunning}, nil
 		}
-		if !slices.Contains([]string{"success", "neutral", "skipped"}, c.Conclusion) {
+		switch c.Conclusion {
+		case "success":
+			succeeded[c.App.Slug+"/"+c.Name] = true
+		case "neutral", "skipped":
+		case "cancelled", "stale", "action_required": // nothing a commit can fix
+			cancelled = append(cancelled, c)
+		default:
 			failed = append(failed, c)
 		}
 	}
@@ -432,8 +521,19 @@ func (g *GitHub) CI(ctx context.Context, repo string, change Change) (CI, error)
 		logs.WriteString(logTail(c.Name, c.DetailsURL, text))
 	}
 	// A workflow can fail without any job, for example when its file is broken.
-	blocked := ""
+	blocked := waiting
+	passed := map[string]bool{} // workflow names
+	newest := map[string]int{}  // successful run by trigger
 	for _, w := range workflows.Runs {
+		if w.Conclusion == "success" {
+			passed[w.Name] = true
+			newest[w.trigger()] = max(newest[w.trigger()], w.ID)
+		}
+	}
+	for _, w := range workflows.Runs {
+		if w.ID < newest[w.trigger()] {
+			continue // run again since, successfully
+		}
 		switch w.Conclusion {
 		case "failure", "startup_failure", "timed_out":
 			if len(failed) == 0 {
@@ -441,13 +541,44 @@ func (g *GitHub) CI(ctx context.Context, repo string, change Change) (CI, error)
 			}
 		case "action_required":
 			blocked = fmt.Sprintf("Workflow %q waits for approval: %s", w.Name, w.HTMLURL)
+		case "cancelled", "stale": // perhaps before it had any check
+			if !passed[w.Name] {
+				blocked = fmt.Sprintf("Workflow %q ended as %s; run it again: %s", w.Name, w.Conclusion, w.HTMLURL)
+			}
 		}
 	}
 	if logs.Len() > 0 {
 		return CI{State: CIFailed, Logs: logs.String()}, nil
 	}
+	// These say nothing about the code. One that a run of the same name replaced
+	// does not matter; any other needs a person.
+	for _, c := range cancelled {
+		if !succeeded[c.App.Slug+"/"+c.Name] {
+			blocked = fmt.Sprintf("Check %q ended as %s and needs you: %s", c.Name, c.Conclusion, c.DetailsURL)
+		}
+	}
 	if blocked != "" {
 		return CI{State: CIBlocked, Logs: blocked}, nil
 	}
-	return CI{State: CIPassed}, nil
+	// Jobs that a condition leaves out, as on a draft, are no verdict.
+	ran := len(combined.Statuses) > 0 ||
+		slices.ContainsFunc(current, func(c githubCheck) bool { return c.Conclusion != "skipped" }) ||
+		slices.ContainsFunc(workflows.Runs, func(r githubRun) bool { return r.Conclusion == "success" })
+	if !ran {
+		return g.unlessConflicted(ctx, base, change, CI{State: CIBlocked, Logs: "Every check was skipped, so nothing was checked."})
+	}
+	return g.unlessConflicted(ctx, base, change, CI{State: CIPassed})
+}
+
+// unlessConflicted is ci, unless the pull request has conflicts: GitHub runs no
+// pull request workflows then, so whatever else reported says too little.
+func (g *GitHub) unlessConflicted(ctx context.Context, base string, change Change, ci CI) (CI, error) {
+	var pull struct{ Mergeable *bool } // null until GitHub has worked it out
+	if err := g.api.get(ctx, fmt.Sprintf("%s/pulls/%d", base, change.Number), &pull); err != nil {
+		return CI{}, err
+	}
+	if pull.Mergeable != nil && !*pull.Mergeable {
+		return CI{State: CIBlocked, Logs: "The pull request conflicts with its base branch, so CI does not run. Comment to have the base branch merged in."}, nil
+	}
+	return ci, nil
 }

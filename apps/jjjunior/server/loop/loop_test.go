@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -78,11 +79,12 @@ func TestCaps(t *testing.T) {
 	w.expect("changes-requested", "needs-human")
 
 	failed := provider.CI{State: provider.CIFailed, Logs: "boom"}
-	w.fake.ci = []provider.CI{failed, failed}
+	w.fake.ci = []provider.CI{failed, failed, failed}
 	w.fake.say("try again")
 	w.tick()
 	w.expect("changes-requested", "needs-human", "needs-human")
-	if !strings.Contains(w.last(), "CI is still failing after 2") {
+	// Job logs stay off the issue, which more people may be able to read.
+	if !strings.Contains(w.last(), "CI is still failing after 2") || strings.Contains(w.last(), "boom") {
 		t.Fatal(w.last())
 	}
 }
@@ -191,6 +193,9 @@ func TestVerdictIsWrittenLater(t *testing.T) {
 	clear(w.fake.fail)
 	w.tick()
 	w.expect("approved")
+	if got := w.fake.moves[len(w.fake.moves)-1]; got != provider.InReview {
+		t.Fatal("card left in", got)
+	}
 	w.tick()
 	w.expect("approved")
 	if len(w.agent.prompts) != 2 {
@@ -257,6 +262,9 @@ func TestRunningIssueSurvivesAnIncompleteConfig(t *testing.T) {
 	w := blocking(t)
 	w.set(func(c *protocol.Config) { c.Scope = "" })
 	w.loop.poll(context.Background())
+	if got := w.loop.Issues(); len(got) != 1 || !got[0].Running {
+		t.Fatalf("not listed: %+v", got)
+	}
 	w.set(func(c *protocol.Config) { c.Scope = "g" })
 	w.loop.poll(context.Background())
 	if got := w.loop.Issues(); len(got) != 1 || got[0].ID != "g/p#1" || !got[0].Running {
@@ -274,6 +282,108 @@ func TestBlockedCI(t *testing.T) {
 	if !strings.Contains(w.last(), "manual job") || len(w.agent.prompts) != 1 {
 		t.Fatal(w.last())
 	}
+}
+
+func TestFailedStepsAreNotAborted(t *testing.T) {
+	for name, arrange := range map[string]func(*world){
+		"agent": func(w *world) {
+			w.agent.implement = func(context.Context, string) (string, error) { return "", errors.New("crashed") }
+		},
+		"CI verdict": func(w *world) {
+			w.fake.ci = []provider.CI{{State: provider.CIBlocked}}
+		},
+		"CI": func(w *world) {
+			w.config.Timeout = "1s"
+			w.fake.ci = slices.Repeat([]provider.CI{{State: provider.CIRunning}}, 5000)
+		},
+	} {
+		w := newWorld(t)
+		arrange(w)
+		w.tick()
+		w.expect("needs-human")
+		var failed, aborted bool
+		w.mu.Lock()
+		for _, e := range w.events {
+			failed = failed || e.Status == protocol.Failed
+			aborted = aborted || e.Status == protocol.Aborted
+		}
+		w.mu.Unlock()
+		// A CI verdict fails its step too.
+		if !failed || aborted {
+			t.Error(name, w.output())
+		}
+	}
+}
+
+func TestLeavingTheBranchFails(t *testing.T) {
+	w := newWorld(t)
+	w.agent.implement = func(_ context.Context, dir string) (string, error) {
+		sh(dir, "switch", "-c", "elsewhere")
+		return w.agent.commit(dir), nil
+	}
+	w.tick()
+	w.expect("needs-human")
+	if w.fake.created != 0 || !strings.Contains(w.last(), "left branch") {
+		t.Fatal(w.last())
+	}
+}
+
+func TestAbortReplacesAnUnwrittenVerdict(t *testing.T) {
+	w := newWorld(t)
+	ctx, cancel := context.WithCancelCause(context.Background())
+	cancel(errAbort)
+	issue := provider.Issue{Repo: "g/p", Number: 1}
+	j := &job{loop: w.loop, provider: w.fake, issue: issue, unposted: "verdict"}
+	if !j.finish(ctx, errors.New("comment: interrupted")) {
+		t.Fatal("verdict kept for later")
+	}
+	w.expect("needs-human")
+	if !strings.Contains(w.last(), "aborted") {
+		t.Fatal(w.last())
+	}
+}
+
+func TestMentionsAreDefused(t *testing.T) {
+	w := newWorld(t)
+	w.agent.implement = func(context.Context, string) (string, error) {
+		return `{"status":"blocked","summary":"s","question":"@types/node or (@all)? mail a@b.de"}`, nil
+	}
+	w.tick()
+	got := w.last()
+	if strings.Contains(got, "@types") || strings.Contains(got, "@all") || !strings.Contains(got, "a@b.de") {
+		t.Fatal(got)
+	}
+}
+
+func TestCodeKeepsItsText(t *testing.T) {
+	link := "https://www.npmjs.com/package/@types/node"
+	if got := defuseMentions(link); got != link {
+		t.Error("link changed:", got)
+	}
+	body := "ask @dev\n```sh\nnpm i @types/node\n```\nand `@media` but @me"
+	got := defuseMentions(body)
+	for _, kept := range []string{"npm i @types/node", "`@media`"} {
+		if !strings.Contains(got, kept) {
+			t.Error(got)
+		}
+	}
+	if strings.Contains(got, "@dev") || strings.HasSuffix(got, "@me") {
+		t.Error(got)
+	}
+	// An agent reading it back sees what was written.
+	prompt := task(provider.Issue{}, provider.Repo{}, []provider.Comment{{Body: got + "\n\u200b/close"}})
+	if strings.ContainsRune(prompt, 0x200b) || !strings.Contains(prompt, "ask @dev") {
+		t.Error(prompt)
+	}
+}
+
+func TestShortTimeoutWithoutCI(t *testing.T) {
+	w := newWorld(t)
+	w.config.Timeout = "2s"
+	w.fake.ci = slices.Repeat([]provider.CI{{State: provider.CINone}}, 5000)
+	w.loop.NoCI = time.Minute
+	w.tick()
+	w.expect("approved")
 }
 
 func TestQuickActionsAreDefused(t *testing.T) {
@@ -480,7 +590,7 @@ func TestCleanUpProblems(t *testing.T) {
 	w.fake.issues[0].Closed = true
 	dir := filepath.Join(w.loop.Git.Root, "worktrees", "fake", "g", "p", "issue-1")
 	w.loop.Git = &git.Git{Root: w.loop.Git.Root}
-	if err := os.RemoveAll(filepath.Join(w.loop.Git.Root, "repos")); err != nil {
+	if err := os.Remove(filepath.Join(w.loop.Git.Root, "repos", "fake", "g", "p.config")); err != nil {
 		t.Fatal(err)
 	}
 	w.tick()

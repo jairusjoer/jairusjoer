@@ -52,6 +52,7 @@ func TestGitLabComments(t *testing.T) {
 			note("3", "stranger", "inject", ""),
 			note("4", "guest", "inject", ""),
 			note("5", "project_9_bot_ab", "beep", ""),
+			note("6", "reviewer", "beep", ""),
 			note("2", "dev", "status changed", `,"system":true`),
 		}, ",") + "]"},
 		route{"merge_requests/7/discussions", `[{"notes":[` +
@@ -59,6 +60,9 @@ func TestGitLabComments(t *testing.T) {
 			note("2", "dev", "gone", `,"position":{"old_path":"b.go","old_line":5}`) + "," +
 			note("2", "dev", "fixed", `,"resolvable":true,"resolved":true`) + `]}]`},
 		route{"members/all/2", `{"access_level":40}`},
+		route{"users/2", `{"bot":false}`},
+		route{"members/all/6", `{"access_level":30}`},
+		route{"users/6", `{"bot":true}`}, // a service account
 		route{"members/all/3", "error:HTTP 404"},
 		route{"members/all/4", `{"access_level":10}`})
 	got, err := g.Comments(ctx, Issue{Repo: "g/p", Number: 4}, &Change{Number: 7})
@@ -73,8 +77,8 @@ func TestGitLabComments(t *testing.T) {
 		t.Fatal(bodies)
 	}
 
-	for _, broken := range []route{{"notes", "error:x"}, {"discussions", "error:x"}, {"members", "error:500"}, {"user", "error:x"}} {
-		g := gitlab(t, nil, broken, route{"notes", "[" + note("2", "dev", "b", "") + "]"}, route{"discussions", "[]"})
+	for _, broken := range []route{{"notes", "error:x"}, {"discussions", "error:x"}, {"members", "error:500"}, {"users/", "error:500"}, {"user", "error:x"}} {
+		g := gitlab(t, nil, broken, route{"notes", "[" + note("2", "dev", "b", "") + "]"}, route{"discussions", "[]"}, route{"members", `{"access_level":40}`})
 		if _, err := g.Comments(ctx, Issue{Repo: "g/p", Number: 4}, &Change{Number: 7}); err == nil {
 			t.Error(broken)
 		}
@@ -118,17 +122,35 @@ func TestGitLabWrites(t *testing.T) {
 	}
 }
 
+func TestGitLabTitle(t *testing.T) {
+	if got := changeTitle(`Say "hi"`); got != `Draft: Resolve "Say "hi""` {
+		t.Error(got)
+	}
+	long := changeTitle(strings.Repeat("ä", 300))
+	if len([]rune(long)) != maxTitle || !strings.HasSuffix(long, `…"`) {
+		t.Error(long)
+	}
+}
+
 func TestGitLabCI(t *testing.T) {
 	ctx := context.Background()
 	for pipelines, want := range map[string]CIState{
 		"[]":                      CINone,
 		`[{"status":"running"}]`:  CIRunning,
 		`[{"status":"success"}]`:  CIPassed,
-		`[{"status":"canceled"}]`: CIFailed,
-		`[{"status":"success"},{"status":"manual"}]`: CIBlocked,
-		`[{"status":"failed","source":"schedule"}]`:  CINone,
+		`[{"status":"canceled"}]`: CIBlocked,
+		`[{"status":"skipped"}]`:  CIBlocked,
+		// A canceled pipeline is not made up for by another one passing.
+		`[{"id":1,"ref":"a","status":"success"},{"id":2,"ref":"b","status":"canceled"}]`: CIBlocked,
+		`[{"id":1,"ref":"b","status":"canceled"},{"id":2,"ref":"b","status":"success"}]`: CIPassed,
+		// Another source on the ref says something else.
+		`[{"id":1,"ref":"b","source":"push","status":"failed"},{"id":2,"ref":"b","source":"security_orchestration_policy","status":"success"}]`: CIFailed,
+		// Run again, a pipeline replaces the one before it on the same ref.
+		`[{"id":1,"ref":"b","status":"failed"},{"id":2,"ref":"b","status":"success"}]`: CIPassed,
+		`[{"ref":"a","status":"success"},{"ref":"b","status":"manual"}]`:               CIBlocked,
+		`[{"status":"failed","source":"schedule"}]`:                                    CINone,
 	} {
-		ci, err := gitlab(t, nil, route{"merge_requests/7/pipelines", "[]"}, route{"pipelines", pipelines}).CI(ctx, "g/p", Change{Number: 7, Head: "abc"})
+		ci, err := gitlab(t, nil, route{"merge_requests/7/pipelines", "[]"}, route{"/jobs", "[]"}, route{"/bridges", "[]"}, route{"pipelines", pipelines}).CI(ctx, "g/p", Change{Number: 7, Head: "abc"})
 		if err != nil || ci.State != want {
 			t.Error(pipelines, ci, err)
 		}
@@ -139,6 +161,7 @@ func TestGitLabCI(t *testing.T) {
 		{"jobs/11/trace", "exit 1 in test"},
 		{"jobs/12/trace", "error:gone"},
 		{"jobs/13/trace", `"quoted trace"`},
+		{"pipelines/9/bridges", "[]"},
 		{"pipelines/9/jobs", `[{"id":11,"name":"test"},{"id":12,"name":"lint"},{"id":13,"name":"json"}]`},
 		{"pipelines?", `[{"id":9,"status":"failed"}]`},
 	}
@@ -147,9 +170,38 @@ func TestGitLabCI(t *testing.T) {
 		!strings.Contains(ci.Logs, "log unavailable") || !strings.Contains(ci.Logs, "\nquoted trace\n") {
 		t.Fatal(ci, err)
 	}
-	for _, broken := range [][]route{{{"pipelines", "error:x"}}, {{"/jobs", "error:x"}, failed[0], failed[5]}} {
+	for _, broken := range [][]route{{{"pipelines", "error:x"}}, {{"/jobs", "error:x"}, failed[0], failed[6]}, {{"/bridges", "error:x"}, {"/jobs", "[]"}, failed[0], failed[6]}} {
 		if _, err := gitlab(t, nil, broken...).CI(ctx, "g/p", Change{Number: 7, Head: "abc"}); err == nil {
 			t.Error(broken)
+		}
+	}
+}
+
+func TestGitLabTriggeredPipelines(t *testing.T) {
+	logs := func(bridges string, extra ...route) string {
+		ci, err := gitlab(t, nil, append(extra,
+			route{"merge_requests/7/pipelines", "[]"},
+			route{"pipelines/9/jobs", "[]"},
+			route{"pipelines/9/bridges", bridges},
+			route{"pipelines?", `[{"id":9,"status":"failed","web_url":"parent"}]`})...).CI(context.Background(), "g/p", Change{Number: 7, Head: "abc"})
+		if err != nil || ci.State != CIFailed {
+			t.Fatal(ci, err)
+		}
+		return ci.Logs
+	}
+	child := `[{"name":"deploy","web_url":"bridge","downstream_pipeline":{"id":10,"web_url":"https://host/g/other/-/pipelines/10"}}]`
+	for want, got := range map[string]string{
+		"boom": logs(child,
+			route{"projects/g%2Fother/pipelines/10/jobs", `[{"id":11,"name":"test"}]`},
+			route{"projects/g%2Fother/pipelines/10/bridges", "[]"},
+			route{"projects/g%2Fother/jobs/11/trace", "boom"}),
+		"parent\n\nFailed without":   logs(`[{"name":"optional","allow_failure":true}]`),
+		"Log unavailable":            logs(child, route{"pipelines/10/jobs", "error:forbidden"}),
+		"pipeline it triggers":       logs(`[{"name":"deploy"}]`),
+		"parent\n\nFailed without a": logs("[]"),
+	} {
+		if !strings.Contains(got, want) {
+			t.Error(want, got)
 		}
 	}
 }

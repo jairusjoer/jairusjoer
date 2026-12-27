@@ -44,7 +44,7 @@ func (j *job) run(ctx context.Context) error {
 		return err
 	}
 	ref := git.Ref{Repo: j.issue.Repo, Number: j.issue.Number}
-	if j.tree, err = j.loop.Git.Prepare(ctx, j.config.Provider, ref, j.repo.CloneURL, j.repo.DefaultBranch); err != nil {
+	if err = j.prepare(ctx, ref); err != nil {
 		return err
 	}
 
@@ -78,8 +78,8 @@ func (j *job) run(ctx context.Context) error {
 		}
 		if ci.State == provider.CIFailed {
 			fixes++
-			if fixes >= j.config.MaxRounds {
-				return j.post(ctx, NeedsHuman, sha, round, fmt.Sprintf("⚠️ CI is still failing after %d attempts.\n\n%s\n\n%s", fixes, j.change.URL, ci.Logs))
+			if fixes > j.config.MaxRounds {
+				return j.post(ctx, NeedsHuman, sha, round, fmt.Sprintf("⚠️ CI is still failing after %d fixes. The job logs are at %s", j.config.MaxRounds, j.change.URL))
 			}
 			fix = "CI failed for your last commit. Find the root cause and fix it; do not skip, disable or weaken tests or CI jobs. " +
 				"If the failure has nothing to do with the change, report \"blocked\" and explain. Failed job logs:\n\n" + ci.Logs
@@ -107,6 +107,14 @@ func (j *job) run(ctx context.Context) error {
 		fix = "An adversarial reviewer rejected the branch. Address every finding, or explain in your summary why one is wrong.\n\n" + verdict.Findings
 		action, fixes = Implement, 0
 	}
+}
+
+// prepare sets up the worktree, which may have to clone first.
+func (j *job) prepare(ctx context.Context, ref git.Ref) (err error) {
+	limited, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("the repository was not ready within %s", j.config.Timeout))
+	defer cancel()
+	j.tree, err = j.loop.Git.Prepare(limited, j.config.Provider, ref, j.repo.CloneURL, j.repo.DefaultBranch)
+	return err
 }
 
 // dropMerged starts the branch over if all it holds was merged before, as when
@@ -150,6 +158,9 @@ func (j *job) implement(ctx context.Context, fix string) (summary string, done b
 		return "", true, j.post(ctx, NeedsHuman, "", j.decision.Round, "❓ **I need input** before continuing:\n\n"+question+"\n\n_Answer in a comment to resume._")
 	}
 
+	if err := j.tree.OnBranch(ctx); err != nil {
+		return "", false, err
+	}
 	base := "origin/" + j.repo.DefaultBranch
 	if j.change != nil {
 		base = j.change.Head
@@ -187,20 +198,33 @@ func (j *job) publish(ctx context.Context) (string, error) {
 
 func (j *job) waitForCI(ctx context.Context, sha string) (ci provider.CI, err error) {
 	id := j.step("CI " + sha[:min(8, len(sha))])
-	defer func() { id.end(ctx, err) }()
+	defer func() {
+		// A verdict is not an error of the wait, but the step did not succeed.
+		outcome := err
+		switch {
+		case err != nil:
+		case ci.State == provider.CIFailed:
+			outcome = errors.New("CI failed")
+		case ci.State == provider.CIBlocked:
+			outcome = errors.New("CI needs a person")
+		}
+		id.end(ctx, outcome)
+	}()
 
-	ctx, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("CI did not finish within %s", j.config.Timeout))
+	// A new name: the step is ended by the run's context, which only an abort cancels.
+	limited, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("CI did not finish within %s", j.config.Timeout))
 	defer cancel()
 	started, passed, errorsInARow := time.Now(), 0, 0
+	noCI := min(j.loop.NoCI, j.timeout()/2) // to be decided before the wait ends
 	for {
-		ci, err = j.provider.CI(ctx, j.issue.Repo, *j.change)
+		ci, err = j.provider.CI(limited, j.issue.Repo, *j.change)
 		switch {
 		case err != nil:
 			if errorsInARow++; errorsInARow > 3 {
 				return ci, err
 			}
 			id.output("error", err.Error())
-		case ci.State == provider.CINone && time.Since(started) >= j.loop.NoCI:
+		case ci.State == provider.CINone && time.Since(started) >= noCI:
 			id.output("text", "no CI for this repository")
 			return ci, nil
 		case ci.State == provider.CIFailed || ci.State == provider.CIBlocked:
@@ -220,8 +244,8 @@ func (j *job) waitForCI(ctx context.Context, sha string) (ci provider.CI, err er
 			passed = 0
 		}
 		select {
-		case <-ctx.Done():
-			return ci, context.Cause(ctx)
+		case <-limited.Done():
+			return ci, context.Cause(limited)
 		case <-time.After(j.loop.CIInterval):
 		}
 	}
@@ -231,6 +255,9 @@ func (j *job) review(ctx context.Context, sha, summary string) (review, error) {
 	var verdict review
 	comments, err := j.provider.Comments(ctx, j.issue, j.change)
 	if err != nil {
+		return verdict, err
+	}
+	if err := j.tree.Stash(ctx); err != nil {
 		return verdict, err
 	}
 	err = j.agent(ctx, "review", harness.Request{
@@ -250,7 +277,7 @@ type result interface{ valid() error }
 func (j *job) agent(ctx context.Context, title string, req harness.Request, out result) (err error) {
 	s := j.step(title)
 	defer func() { s.end(ctx, err) }()
-	ctx, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("the agent did not finish within %s", j.config.Timeout))
+	limited, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("the agent did not finish within %s", j.config.Timeout))
 	defer cancel()
 
 	events := make(chan harness.Event)
@@ -267,7 +294,7 @@ func (j *job) agent(ctx context.Context, title string, req harness.Request, out 
 		}
 	}()
 	req.Dir = j.tree.Dir
-	answer, err := j.harness.Run(ctx, req, events)
+	answer, err := j.harness.Run(limited, req, events)
 	close(events)
 	<-drained
 	// Before the server runs git again.
@@ -297,6 +324,7 @@ func (j *job) step(title string) step {
 	id := j.issue.ID()
 	s := step{j.loop, protocol.Event{
 		Type: protocol.Step, ID: fmt.Sprintf("%s/%d", id, n), Issue: id, Title: title, Status: protocol.Running,
+		Started: time.Now().UnixMilli(),
 	}}
 	j.loop.Emit(s.event)
 	return s
@@ -307,7 +335,7 @@ func (s step) output(kind, text string) {
 }
 
 func (s step) end(ctx context.Context, err error) {
-	s.event.Status = protocol.Done
+	s.event.Status, s.event.Ended = protocol.Done, time.Now().UnixMilli()
 	if err != nil {
 		s.output("error", err.Error())
 		s.event.Status = protocol.Failed
@@ -327,7 +355,28 @@ func (j *job) move(ctx context.Context, column string) {
 
 const maxComment = 60_000 // GitHub refuses more than 65536 characters
 
-var quickAction = regexp.MustCompile(`(?m)^([ \t]*)/`)
+var (
+	quickAction = regexp.MustCompile(`(?m)^([ \t]*)/`)
+	mention     = regexp.MustCompile(`(^|[^\w@/])@(\w)`) // not in an address or a link
+	// Fenced blocks and code spans, which notify nobody.
+	code = regexp.MustCompile("(?ms)^[ \t]*```.*?^[ \t]*```[ \t]*$|`[^`\n]+`")
+)
+
+// defuseMentions keeps a name such as @types/node from notifying anybody. Code
+// is left as it is, so that it can still be copied.
+func defuseMentions(body string) string {
+	escape := func(text string) string {
+		return mention.ReplaceAllString(text, "${1}@"+string(rune(0x200b))+"${2}")
+	}
+	var b strings.Builder
+	end := 0
+	for _, span := range code.FindAllStringIndex(body, -1) {
+		b.WriteString(escape(body[end:span[0]]))
+		b.WriteString(body[span[0]:span[1]])
+		end = span[1]
+	}
+	return b.String() + escape(body[end:])
+}
 
 // post comments on the issue, ending with the marker.
 func (j *job) post(ctx context.Context, state State, sha string, round int, body string) error {
@@ -342,6 +391,8 @@ func (j *job) post(ctx context.Context, state State, sha string, round int, body
 	// It drops carriage returns before looking.
 	body = strings.ReplaceAll(body, "\r", "")
 	body = quickAction.ReplaceAllString(body, "${1}"+string(rune(0x200b))+"/")
+	// The same keeps a name such as @types/node from notifying anybody.
+	body = defuseMentions(body)
 	marker := Marker{State: state, SHA: sha, Round: round, Seen: j.seen}
 	body += "\n\n" + marker.String()
 	if err := j.provider.Comment(ctx, j.issue, body); err != nil {
@@ -367,7 +418,8 @@ func (j *job) finish(ctx context.Context, err error) bool {
 		return true
 	}
 	j.loop.logError("%s: %v", j.issue.ID(), err)
-	if j.unposted != "" {
+	// An abort replaces the verdict, which would otherwise start the next run.
+	if j.unposted != "" && !errors.Is(cause, errAbort) {
 		return false // a verdict that only needs writing
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)

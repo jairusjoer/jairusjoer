@@ -55,12 +55,17 @@ func TestGitHubComments(t *testing.T) {
 		return `{"data":{"repository":{"pullRequest":{"reviewThreads":{"pageInfo":{"hasNextPage":` + next + `,"endCursor":"c1"},"nodes":[` + nodes + `]}}}}}`
 	}
 	routes := []route{
-		{"issues/4/comments", "[" + comment("me", "User", "NONE", "mine", at("2")) + "," + comment("x", "User", "NONE", "inject", at("2")) + "," + comment("ci", "Bot", "MEMBER", "beep", at("2")) + "]"},
+		{"collaborators/dev/permission", `{"permission":"write"}`},
+		{"collaborators/reader/permission", `{"permission":"read"}`},
+		{"collaborators/gone/permission", "error:HTTP 404"},
+		{"issues/4/comments", "[" + comment("me", "User", "NONE", "mine", at("2")) + "," + comment("x", "User", "NONE", "inject", at("2")) + "," + comment("ci", "Bot", "MEMBER", "beep", at("2")) + "," +
+			comment("reader", "User", "MEMBER", "inject", at("2")) + "," + comment("gone", "User", "COLLABORATOR", "inject", at("2")) + "]"},
 		{"issues/7/comments", "[" + comment("dev", "User", "OWNER", "conversation", at("1")) + "]"},
 		{"pulls/7/reviews", "[" + comment("dev", "User", "COLLABORATOR", "summary", `,"state":"CHANGES_REQUESTED","submitted_at":"2026-01-04T00:00:00Z"`) + "," +
 			comment("dev", "User", "OWNER", "draft", `,"state":"PENDING"`) + "," + comment("dev", "User", "OWNER", "", `,"state":"APPROVED"`) + "]"},
 		{"endCursor=c1", page("false", thread("false", "second", "MEMBER", "User", `"originalLine":9`))},
-		{"graphql", page("true", thread("false", "first", "MEMBER", "User", `"line":3`)+","+thread("true", "resolved", "OWNER", "User", `"line":1`)+","+thread("false", "beep", "OWNER", "Bot", `"line":1`))},
+		{"graphql", page("true", thread("false", "first", "MEMBER", "User", `"line":3`)+","+thread("true", "resolved", "OWNER", "User", `"line":1`)+","+thread("false", "beep", "OWNER", "Bot", `"line":1`)+","+
+			thread("false", "draft", "OWNER", "User", `"state":"PENDING"`))},
 	}
 	got, err := github(t, nil, routes...).Comments(ctx, Issue{Repo: "o/r", Number: 4}, &Change{Number: 7})
 	if err != nil {
@@ -76,7 +81,7 @@ func TestGitHubComments(t *testing.T) {
 	if got, err := github(t, nil, routes...).Comments(ctx, Issue{Repo: "o/r", Number: 4}, nil); err != nil || len(got) != 1 {
 		t.Fatal(got, err)
 	}
-	for _, broken := range []string{"user", "reviews", "graphql"} {
+	for _, broken := range []string{"user", "reviews", "graphql", "permission"} {
 		if _, err := github(t, nil, append([]route{{broken, "error:x"}}, routes...)...).Comments(ctx, Issue{Repo: "o/r", Number: 4}, &Change{Number: 7}); err == nil {
 			t.Error(broken)
 		}
@@ -131,6 +136,7 @@ func TestGitHubCI(t *testing.T) {
 	ctx := context.Background()
 	ci := func(checks, statuses, runs string, extra ...route) (CI, error) {
 		return github(t, nil, append(extra,
+			route{"repos/o/r/pulls/0", `{"mergeable":null}`},
 			route{"check-runs", `{"check_runs":[` + checks + `]}`},
 			route{"/status", `{"statuses":[` + statuses + `]}`},
 			route{"actions/runs", `{"workflow_runs":[` + runs + `]}`})...).CI(ctx, "o/r", Change{Head: "abc"})
@@ -155,8 +161,81 @@ func TestGitHubCI(t *testing.T) {
 		}
 	}
 
+	for _, conclusion := range []string{"cancelled", "stale", "action_required"} {
+		ended := `{"name":"build","status":"completed","conclusion":"` + conclusion + `"}`
+		if got, err := ci(ended, "", ""); err != nil || got.State != CIBlocked || !strings.Contains(got.Logs, "build") {
+			t.Error(conclusion, got, err)
+		}
+		replaced := ended + `,{"name":"build","status":"completed","conclusion":"success"}`
+		if got, err := ci(replaced, "", ""); err != nil || got.State != CIPassed {
+			t.Error(conclusion, got, err)
+		}
+	}
+
+	for runs, want := range map[string]CIState{
+		`{"name":"w","status":"completed","conclusion":"cancelled"}`:                                                          CIBlocked,
+		`{"name":"w","status":"completed","conclusion":"cancelled"},{"name":"w","status":"completed","conclusion":"success"}`: CIPassed,
+	} {
+		if got, err := ci("", "", runs); err != nil || got.State != want {
+			t.Error(runs, got, err)
+		}
+	}
+	waiting := `{"id":5,"name":"deploy","status":"waiting"}`
+	job := `{"status":"waiting","app":{"slug":"github-actions"}}`
+	for pending, want := range map[string]CIState{
+		`[{"reviewers":[{}]}]`: CIBlocked,
+		`[{"wait_timer":5}]`:   CIRunning,
+		"error:x":              "",
+	} {
+		got, err := ci(job, "", waiting, route{"runs/5/pending_deployments", pending})
+		if got.State != want || (err != nil) != (want == "") {
+			t.Error(pending, got, err)
+		}
+	}
+
+	for pull, want := range map[string]CIState{`{"mergeable":false}`: CIBlocked, `{"mergeable":true}`: CINone, "error:x": ""} {
+		got, err := ci("", "", "", route{"pulls/0", pull})
+		if got.State != want || (err != nil) != (want == "") {
+			t.Error(pull, got, err)
+		}
+	}
+
+	// The same check run again on the commit: the later success counts.
+	run := func(id, suite, conclusion string) (check, workflow string) {
+		return `{"id":` + id + `,"name":"lint","status":"completed","conclusion":"` + conclusion + `","check_suite":{"id":` + suite + `}}`,
+			`{"id":` + id + `,"name":"w","status":"completed","conclusion":"` + conclusion + `","workflow_id":1,"event":"pull_request","check_suite_id":` + suite + `}`
+	}
+	oldCheck, oldRun := run("1", "10", "failure")
+	newCheck, newRun := run("2", "20", "success")
+	if got, err := ci(oldCheck+","+newCheck, "", oldRun+","+newRun); err != nil || got.State != CIPassed {
+		t.Error(got, err)
+	}
+	// Another event's success replaces nothing.
+	if got, err := ci(oldCheck+","+newCheck, "", oldRun+","+strings.Replace(newRun, "pull_request", "push", 1)); err != nil || got.State != CIFailed {
+		t.Error(got, err)
+	}
+
+	// Conflicts keep pull request workflows from running, whatever else passed.
+	if got, err := ci("", `{"state":"success"}`, "", route{"pulls/0", `{"mergeable":false}`}); err != nil || got.State != CIBlocked {
+		t.Error(got, err)
+	}
+	// A job allowed to fail in a successful workflow.
+	allowed := `{"name":"lint","status":"completed","conclusion":"failure","app":{"slug":"github-actions"},"check_suite":{"id":3}}`
+	if got, err := ci(allowed, "", `{"status":"completed","conclusion":"success","check_suite_id":3}`); err != nil || got.State != CIPassed {
+		t.Error(got, err)
+	}
+
+	// Skipping everything, as some workflows do on drafts, verifies nothing.
+	skipped := `{"name":"test","status":"completed","conclusion":"skipped"}`
+	if got, err := ci(skipped, "", `{"status":"completed","conclusion":"skipped"}`); err != nil || got.State != CIBlocked {
+		t.Error(got, err)
+	}
+	if got, err := ci(skipped+","+ok, "", ""); err != nil || got.State != CIPassed {
+		t.Error(got, err)
+	}
+
 	failed := `{"id":1,"name":"test","status":"completed","conclusion":"failure","app":{"slug":"github-actions"}},
-		{"id":2,"name":"scan","status":"completed","conclusion":"cancelled","output":{"summary":"found it"}}`
+		{"id":2,"name":"scan","status":"completed","conclusion":"failure","output":{"summary":"found it"}}`
 	got, err := ci(failed, "", "", route{"jobs/1/logs", "boom in test"})
 	if err != nil || got.State != CIFailed || !strings.Contains(got.Logs, "boom in test") || !strings.Contains(got.Logs, "found it") {
 		t.Fatal(got, err)

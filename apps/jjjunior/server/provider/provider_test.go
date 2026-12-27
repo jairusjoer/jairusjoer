@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // route answers a call containing match with reply, or with the error that
@@ -36,6 +37,24 @@ func stub(t *testing.T, calls *[]string, routes ...route) api {
 		t.Errorf("unexpected call %s", call)
 		return nil, errors.New("unexpected")
 	}
+}
+
+func TestAccessExpires(t *testing.T) {
+	var cache accessCache
+	asked, may := 0, true
+	ask := func() (bool, error) { asked++; return may, nil }
+	check := func(want bool, calls int) {
+		t.Helper()
+		if got, err := cache.mayWrite("r", "p", ask); err != nil || got != want || asked != calls {
+			t.Fatal(got, err, asked)
+		}
+	}
+	check(true, 1)
+	check(true, 1)
+	may = false
+	cache.until["r\x00p"] = time.Now().Add(-time.Second)
+	check(false, 2)
+	check(false, 3)
 }
 
 func TestIssue(t *testing.T) {

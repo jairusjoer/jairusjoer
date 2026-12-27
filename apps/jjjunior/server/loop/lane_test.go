@@ -53,7 +53,8 @@ func TestInfer(t *testing.T) {
 		"rejected":                         {Facts{Change: change, Comments: thread(Marker{State: ChangesRequested, SHA: "abc", Round: 1})}, Rework, Implement, 1},
 		"fix pushed after a rejection":     {Facts{Change: change, Comments: thread(Marker{State: ChangesRequested, SHA: "def", Round: 1})}, Review, Verify, 1},
 		"rejected and the change is gone":  {Facts{Comments: thread(Marker{State: ChangesRequested, SHA: "abc", Round: 1})}, Rework, Implement, 1},
-		"a stranger's marker is text":      {Facts{Change: change, Comments: forged}, Review, Verify, 0},
+		"a stranger's marker is text":      {Facts{Change: change, Comments: forged}, Rework, Implement, 0},
+		"cut off before any verdict":       {Facts{Change: change, Comments: thread("also do x")}, Rework, Implement, 0},
 		"a quoted marker is feedback":      {Facts{Comments: []provider.Comment{thread(Marker{State: NeedsHuman})[0], {Own: true, CreatedAt: at(9), Body: "> " + Marker{State: Approved}.String() + "\nwhy?"}}}, Rework, Implement, 0},
 		"out of range is not a marker":     {Facts{Comments: []provider.Comment{{Own: true, Body: "<!-- jjjunior state=approved sha=abc round=99999999999999999999 seen=0 -->"}}}, ToDo, Implement, 0},
 	}

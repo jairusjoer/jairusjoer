@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/proc"
 )
@@ -108,8 +109,7 @@ func (Claude) Run(ctx context.Context, req Request, events chan<- Event) (Result
 			case "tool_use":
 				events <- Event{Kind: "tool", Text: describe(b.Name, b.Input)}
 			case "tool_result":
-				var text string
-				if json.Unmarshal(b.Content, &text) == nil {
+				if text, ok := toolOutput(b.Content); ok {
 					kind := "result"
 					if b.IsError {
 						kind = "error"
@@ -129,4 +129,23 @@ func (Claude) Run(ctx context.Context, req Request, events chan<- Event) (Result
 		return nil, errors.New("claude ended without a result")
 	}
 	return last.StructuredOutput, nil
+}
+
+// toolOutput is the text of a tool result: a string, or a list of blocks.
+func toolOutput(content json.RawMessage) (string, bool) {
+	var text string
+	if json.Unmarshal(content, &text) == nil {
+		return text, true
+	}
+	var blocks []struct{ Type, Text string }
+	if json.Unmarshal(content, &blocks) != nil {
+		return "", false
+	}
+	var texts []string
+	for _, b := range blocks {
+		if b.Type == "text" {
+			texts = append(texts, b.Text)
+		}
+	}
+	return strings.Join(texts, "\n"), len(texts) > 0
 }

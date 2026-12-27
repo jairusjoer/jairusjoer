@@ -45,11 +45,19 @@ func Load(path string, providers, harnesses []string) (*Store, error) {
 	if err := json.Unmarshal(data, &c); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", path, err)
 	}
+	c = normalise(c)
 	if err := s.validate(c); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	s.current = c
 	return s, nil
+}
+
+// normalise drops what is easy to type by accident.
+func normalise(c protocol.Config) protocol.Config {
+	c.Assignee, c.TriggerLabel = strings.TrimSpace(c.Assignee), strings.TrimSpace(c.TriggerLabel)
+	c.Scope = strings.Trim(strings.TrimSpace(c.Scope), "/")
+	return c
 }
 
 // Get returns the current configuration.
@@ -61,8 +69,7 @@ func (s *Store) Get() protocol.Config {
 
 // Save validates c and replaces the file atomically.
 func (s *Store) Save(c protocol.Config) error {
-	c.Assignee, c.TriggerLabel = strings.TrimSpace(c.Assignee), strings.TrimSpace(c.TriggerLabel)
-	c.Scope = strings.Trim(strings.TrimSpace(c.Scope), "/")
+	c = normalise(c)
 	if err := s.validate(c); err != nil {
 		return &Invalid{err}
 	}

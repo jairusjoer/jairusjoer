@@ -48,6 +48,9 @@ func (r *review) valid() error {
 	return nil
 }
 
+// unescape removes what post added, so that it does not end up in the code.
+var unescape = strings.NewReplacer("@\u200b", "@", "\u200b/", "/")
+
 // task describes the issue and its discussion.
 func task(issue provider.Issue, repo provider.Repo, comments []provider.Comment) string {
 	var b strings.Builder
@@ -64,7 +67,7 @@ func task(issue provider.Issue, repo provider.Repo, comments []provider.Comment)
 		if c.Where != "" {
 			author += " on " + c.Where
 		}
-		fmt.Fprintf(&b, "\n**%s**:\n%s\n", author, stripMarker(c.Body))
+		fmt.Fprintf(&b, "\n**%s**:\n%s\n", author, unescape.Replace(stripMarker(c.Body)))
 	}
 	return b.String()
 }

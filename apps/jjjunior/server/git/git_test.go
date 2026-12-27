@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMain(m *testing.M) {
@@ -35,6 +36,122 @@ func commit(t *testing.T, dir, name string) {
 	}
 	sh(t, dir, "add", "-A")
 	sh(t, dir, "commit", "-m", name)
+}
+
+func TestStash(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	origin := filepath.Join(root, "origin.git")
+	human := filepath.Join(root, "human")
+	sh(t, root, "init", "--bare", "-b", "main", origin)
+	sh(t, root, "init", "-b", "main", human)
+	commit(t, human, "init")
+	sh(t, human, "push", origin, "main")
+	w, err := (&Git{Root: filepath.Join(root, "cache")}).Prepare(ctx, "x", Ref{"g/p", 1}, origin, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	forgotten := filepath.Join(w.Dir, "forgotten")
+	if err := os.WriteFile(forgotten, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Stash(ctx); err != nil || exists(forgotten) {
+		t.Fatal("still there", err)
+	}
+	// Kept for this branch only: the shared stash stays empty.
+	kept, _ := run(ctx, w.Dir, "for-each-ref", "refs/jjjunior/leftovers/issue-1")
+	if list, err := run(ctx, w.Dir, "stash", "list"); err != nil || list != "" || kept == "" {
+		t.Fatal(list, kept, err)
+	}
+	// As after a fast-forward merge that deleted the branch.
+	head, err := w.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := w.StartOver(ctx, "main", head); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOuterRepositoryIsLeftAlone(t *testing.T) {
+	outer := t.TempDir()
+	sh(t, outer, "init", "-b", "main")
+	inner := filepath.Join(outer, "inner")
+	if err := os.Mkdir(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(context.Background(), inner, "rev-parse", "HEAD", "--git-dir"); err == nil {
+		t.Fatal("used the repository around it")
+	}
+}
+
+func TestDeletedCloneIsRecovered(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	origin := filepath.Join(root, "origin.git")
+	human := filepath.Join(root, "human")
+	sh(t, root, "init", "--bare", "-b", "main", origin)
+	sh(t, root, "init", "-b", "main", human)
+	commit(t, human, "init")
+	sh(t, human, "push", origin, "main")
+	g := &Git{Root: filepath.Join(root, "cache")}
+	first, second := Ref{"g/p", 1}, Ref{"g/p", 2}
+	for _, ref := range []Ref{first, second} {
+		if _, err := g.Prepare(ctx, "x", ref, origin, "main"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.RemoveAll(filepath.Join(g.Root, "repos")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.Prepare(ctx, "x", first, origin, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Remove(ctx, "x", second); err != nil {
+		t.Fatal(err)
+	}
+	if refs, err := g.Worktrees("x"); err != nil || len(refs) != 1 || refs[0] != first {
+		t.Fatal(refs, err)
+	}
+}
+
+func TestResolvedMergeIsKept(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	origin := filepath.Join(root, "origin.git")
+	human := filepath.Join(root, "human")
+	sh(t, root, "init", "--bare", "-b", "main", origin)
+	sh(t, root, "init", "-b", "main", human)
+	commit(t, human, "init")
+	sh(t, human, "push", origin, "main")
+	g := &Git{Root: filepath.Join(root, "cache")}
+	w, err := g.Prepare(ctx, "x", Ref{"g/p", 1}, origin, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit(t, w.Dir, "mine")
+	commit(t, human, "theirs")
+	sh(t, human, "push", origin, "main")
+	sh(t, w.Dir, "fetch", "origin")
+	sh(t, w.Dir, "merge", "--no-commit", "--no-ff", "origin/main")
+	if err := w.Stash(ctx); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := run(ctx, w.Dir, "for-each-ref", "--format=%(refname)", "refs/jjjunior/leftovers/issue-1")
+	if err != nil || kept == "" {
+		t.Fatal("merge thrown away", err)
+	}
+	if files, err := run(ctx, w.Dir, "ls-tree", "--name-only", kept); err != nil || !strings.Contains(files, "theirs") {
+		t.Fatal(files, err)
+	}
+}
+
+func TestRemoteCommandsAreBounded(t *testing.T) {
+	defer func(d time.Duration) { networkTimeout = d }(networkTimeout)
+	networkTimeout = time.Nanosecond
+	if _, err := run(context.Background(), t.TempDir(), "fetch"); err == nil || !strings.Contains(err.Error(), "no result within") {
+		t.Fatal(err)
+	}
 }
 
 func TestWorktrees(t *testing.T) {

@@ -181,7 +181,8 @@ func (l *Loop) job(id string) (*job, bool) {
 func (l *Loop) poll(ctx context.Context) {
 	c := l.Config()
 	if len(config.Missing(c)) > 0 {
-		l.publish(nil)
+		// Runs carry on while the settings are edited, so they stay listed.
+		l.publish(slices.DeleteFunc(l.Issues(), func(i protocol.Issue) bool { return !i.Running }))
 		l.fail(nil)
 		return
 	}
@@ -309,7 +310,8 @@ func (l *Loop) retryComment(ctx context.Context, p provider.Provider, issue prov
 		return false
 	}
 	// Something new was said, or the comment arrived after all.
-	outdated := decision.Seen.After(pending.seen) || decision.Action == Wait
+	replaced := decision.Seen.After(pending.seen)
+	outdated := replaced || decision.Action == Wait
 	if !outdated {
 		// A call can fail after the provider has saved the comment.
 		comments, err := p.Comments(ctx, issue, change)
@@ -325,6 +327,12 @@ func (l *Loop) retryComment(ctx context.Context, p provider.Provider, issue prov
 		} else if err := p.Comment(ctx, issue, pending.comment); err != nil {
 			l.logError("%s: comment: %v", id, err)
 			return true
+		}
+	}
+	// The run that could not comment did not get to move the card either.
+	if marker, ok := parseMarker(pending.comment); ok && !replaced && marker.State != ChangesRequested {
+		if err := p.MoveCard(ctx, issue, provider.InReview); err != nil {
+			l.log("%s: card not moved to %q: %v", id, provider.InReview, err)
 		}
 	}
 	l.mu.Lock()

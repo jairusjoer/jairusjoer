@@ -88,10 +88,11 @@ The lane is derived on every poll from observable facts, not from work item stat
 | Last review marker is `changes-requested`           | rework | run implementer     |
 | No PR/MR and no marker                              | to do  | run implementer     |
 
+- A change without any marker but with human comments was cut off before its first verdict. Nothing says which comments the implementer got, so it runs again. `[P]`
 - A **marker** is a hidden HTML comment in every jjjunior comment, such as `<!-- jjjunior state=approved sha=abc123 round=2 seen=1767225600000 -->`. It makes the round count and the last verdict survive restarts. Only markers written by the CLI's own user count; anybody else's is plain text. `[P]`
 - `seen` is the time of the newest human comment the implementer was given. Anything later is feedback, so a comment made during a run is not lost. `[P]`
 - **Human feedback** is an issue comment, PR/MR comment, review summary or unresolved review comment without a marker. jjjunior posts as the user, so authorship cannot tell them apart. It counts with or without a PR/MR, so that the answer to a blocked agent restarts it. `[P]`
-- Comments are read only from people with write access (GitLab developer and up; GitHub owner, member or collaborator), never from bots. They steer an agent, so strangers on a public project must not be able to. `[P]`
+- Comments are read only from people with write access (GitLab developer and up; GitHub write permission or higher), never from bots. They steer an agent, so strangers on a public project must not be able to. `[P]`
 - Retry and "please change this" are both just a comment. The round count restarts after human feedback. `[P]`
 - If the provider board has a matching lane, the server moves the card there for visibility. It never reads the card's position as state. `[P]`
 
@@ -114,7 +115,7 @@ A running agent is aborted when the issue stops being eligible (closed, unassign
 ### 5.4 Git
 
 - One clone per repo and one worktree per issue; git operations are serialised per repo. `[C]`
-- Re-runs reuse the branch and fast-forward to commits a human pushed. Uncommitted leftovers are stashed; diverged history fails the run. `[C]`
+- Re-runs reuse the branch and fast-forward to commits a human pushed. Uncommitted leftovers are stashed under `refs/jjjunior/leftovers/<branch>/`, before a run and before a review; diverged history fails the run. `[C]`
 - A branch that was pushed and has since been deleted on the remote starts over from the default branch. So does a kept branch whose change was merged, which is force-pushed only if nothing was added to it since. `[P]`
 - Clones and worktrees live in the user cache directory (`os.UserCacheDir()/jjjunior`), not in the monorepo. `[P]`
 
@@ -198,7 +199,7 @@ Changes `[P]`:
 
 ## 11. Development and quality
 
-- `pnpm nx run jjjunior:dev` starts the server and the TUI together, and stops both when the TUI quits. `[R]` The TUI must work under Nx's piped stdio (the draft opens the TTY itself).
+- `pnpm nx run jjjunior:preview` starts the server and the TUI together, and stops both when the TUI quits; `jjjunior:dev` runs the TUI on made-up runs. `[R]` The TUI must work under Nx's piped stdio (the draft opens the TTY itself).
 - Nx targets: `dev`, `build`, `typecheck` (`go vet`), `test`, so `ci.yml` needs no project-specific edits.
 - CI needs Go: add `actions/setup-go` (pinned by digest) to `.github/actions/workspace-setup`.
 - 90% line coverage, enforced by the `test` target.

@@ -28,7 +28,12 @@ import (
 )
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	// Asking for a hangup would undo nohup ignoring it.
+	if !signal.Ignored(syscall.SIGHUP) {
+		signals = append(signals, syscall.SIGHUP)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), signals...)
 	defer stop()
 	if err := run(ctx, os.Args[1:], os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "jjjunior:", err)
@@ -50,6 +55,11 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
 		}
+		return err
+	}
+
+	// git runs inside clones, where a relative path would mean something else.
+	if dir, err = filepath.Abs(dir); err != nil {
 		return err
 	}
 
@@ -133,6 +143,8 @@ func listen(dir string) (net.Listener, func(), error) {
 // print writes what happens to the server's own output, without agent output.
 func print(out io.Writer, e protocol.Event) {
 	switch {
+	case e.Type == protocol.Step && e.Status == protocol.Running && e.Tokens > 0:
+		// Only a new token count.
 	case e.Type == protocol.Step:
 		fmt.Fprintf(out, "%s %s: %s\n", e.Issue, e.Title, e.Status)
 	case e.Step == "":

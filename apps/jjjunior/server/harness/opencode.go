@@ -60,6 +60,8 @@ func opencodeConfig(readOnly bool) (string, error) {
 	for _, command := range []string{"git push *", "gh *", "glab *"} {
 		permissions = append(permissions, deny("shell", command), deny("shell", "rtk "+command))
 	}
+	// A subagent has its own permissions, without any of these.
+	permissions = append(permissions, deny("subagent", "*"))
 	if readOnly {
 		permissions = append(permissions, deny("edit", "*"))
 	}
@@ -126,10 +128,10 @@ func (OpenCode) Run(ctx context.Context, req Request, events chan<- Event) (Resu
 	}, "opencode", "run", "--standalone", "--auto", "--format", "json", "--agent", opencodeAgent)
 
 	switch {
+	case failure != "": // says more than the exit status
+		return nil, errors.Join(fmt.Errorf("opencode: %s", brief(failure)), err)
 	case err != nil:
 		return nil, err
-	case failure != "":
-		return nil, fmt.Errorf("opencode: %s", brief(failure))
 	}
 	result := lastObject(answer.String())
 	if result == nil {

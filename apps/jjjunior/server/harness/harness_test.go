@@ -51,6 +51,7 @@ func TestClaude(t *testing.T) {
 		`{"type":"assistant","message":{"content":[{"type":"text","text":"hi"},{"type":"tool_use","name":"Bash","input":{"command":"ls"}},{"type":"tool_use","name":"Other","input":{}}]}}`,
 		`{"type":"user","message":{"content":[{"type":"tool_result","content":"a\nb\nc\nd\ne\nf"}]}}`,
 		`{"type":"user","message":{"content":[{"type":"tool_result","content":"denied","is_error":true}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","content":[{"type":"text","text":"listed"},{"type":"image"}],"is_error":true}]}}`,
 		`{"type":"assistant","message":{"id":"a","usage":{"input_tokens":1,"cache_creation_input_tokens":2,"cache_read_input_tokens":99,"output_tokens":3}}}`,
 		`{"type":"assistant","message":{"id":"a","usage":{"input_tokens":1,"cache_creation_input_tokens":2,"output_tokens":3}}}`,
 		`{"type":"assistant","message":{"id":"b","usage":{"output_tokens":4}}}`,
@@ -61,7 +62,7 @@ func TestClaude(t *testing.T) {
 		t.Fatal(result, err)
 	}
 	want := []Event{{Kind: "text", Text: "hi"}, {Kind: "tool", Text: "Bash ls"}, {Kind: "tool", Text: "Other"}, {Kind: "result", Text: "a\nb\nc\nd\ne\n…"},
-		{Kind: "error", Text: "denied"}, {Kind: "tokens", Tokens: 6}, {Kind: "tokens", Tokens: 10}, {Kind: "tokens", Tokens: 23}}
+		{Kind: "error", Text: "denied"}, {Kind: "error", Text: "listed"}, {Kind: "tokens", Tokens: 6}, {Kind: "tokens", Tokens: 10}, {Kind: "tokens", Tokens: 23}}
 	if !slices.Equal(events, want) {
 		t.Fatalf("%+v", events)
 	}
@@ -90,7 +91,7 @@ func TestOpenCode(t *testing.T) {
 		`{"type":"step_start"}`,
 		answer("Done {sort of}.\n"+fence+"json\n{\"ok\":{\"a\":1}}\n"+fence),
 		`{"type":"step_finish"}`,
-	) + `grep -q '"edit"' config && grep -q 'git push' config && test "$OPENCODE_DISABLE_PROJECT_CONFIG" = 1 && grep -q role prompt && grep -q shape prompt
+	) + `grep -q '"edit"' config && grep -q '"subagent"' config && grep -q 'git push' config && test "$OPENCODE_DISABLE_PROJECT_CONFIG" = 1 && grep -q role prompt && grep -q shape prompt
 `
 	req := Request{SystemPrompt: "role", Schema: json.RawMessage(`"shape"`), ReadOnly: true}
 	result, events, err := run(t, OpenCode{}, script, req)
@@ -106,9 +107,10 @@ func TestOpenCode(t *testing.T) {
 		t.Fatal(result, err)
 	}
 	for script, want := range map[string]string{
-		emit(`{"type":"retry","error":{"message":"unloaded"}}`): "unloaded",
-		emit(answer("no object {")):                             "without a JSON result",
-		"exit 1":                                                "exit status 1",
+		emit(`{"type":"retry","error":{"message":"unloaded"}}`):           "unloaded",
+		emit(`{"type":"error","error":{"message":"no auth"}}`) + "exit 1": "no auth",
+		emit(answer("no object {")):                                       "without a JSON result",
+		"exit 1":                                                          "exit status 1",
 	} {
 		if _, _, err := run(t, OpenCode{}, script, Request{}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Error(want, err)

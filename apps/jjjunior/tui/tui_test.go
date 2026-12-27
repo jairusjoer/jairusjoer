@@ -10,11 +10,13 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
@@ -201,6 +203,29 @@ func TestRuns(t *testing.T) {
 	}
 }
 
+func TestResizeKeepsTheScrollPosition(t *testing.T) {
+	m := newModel(newClient("/tmp/jj-nothing-here"))
+	drive(m, tea.WindowSizeMsg{Width: 100, Height: 24})
+	for range 100 {
+		m.apply(protocol.Event{Type: protocol.Output, Kind: "log", Text: "line"})
+	}
+	m.view.GotoTop()
+	drive(m, tea.WindowSizeMsg{Width: 90, Height: 20})
+	if m.view.AtBottom() {
+		t.Fatal("jumped to the end")
+	}
+}
+
+func TestStepTimes(t *testing.T) {
+	m := newModel(newClient("/tmp/jj-nothing-here"))
+	e := stepEvent("g/p#1/1", "g/p#1", "implement", protocol.Done)
+	e.Started, e.Ended = 1_000, 91_000
+	m.apply(e)
+	if s := m.byID[e.ID]; elapsed(s.ended.Sub(s.started)) != "1m30s" {
+		t.Fatal(s.started, s.ended)
+	}
+}
+
 func TestTokens(t *testing.T) {
 	m := newModel(newClient("/tmp/jj-nothing-here"))
 	drive(m, tea.WindowSizeMsg{Width: 120, Height: 20})
@@ -229,6 +254,16 @@ func TestConfig(t *testing.T) {
 	}
 	press(m, "a", "d", "enter")
 	drive(m, tea.PasteMsg{Content: "x"})
+	// Ctrl+V answers with a message private to the input. Without a clipboard it
+	// is an error that cannot be made up here.
+	if kind := reflect.TypeOf(textinput.Paste()); kind.Kind() == reflect.String {
+		pasted := reflect.New(kind).Elem()
+		pasted.SetString("pasted")
+		m.Update(pasted.Interface())
+		if !strings.Contains(m.form.inputs[1].Value(), "pasted") {
+			t.Fatal("not pasted:", m.form.inputs[1].Value())
+		}
+	}
 	m.form.inputs[1].SetValue("bad")
 	press(m, "enter")
 	expect(t, m, "scope is wrong")

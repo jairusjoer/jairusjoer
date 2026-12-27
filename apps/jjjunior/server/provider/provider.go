@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/proc"
@@ -115,6 +116,38 @@ type Provider interface {
 // All lists the defined providers.
 func All() map[string]Provider {
 	return map[string]Provider{"gitlab": NewGitLab(), "github": NewGitHub()}
+}
+
+// accessTTL is how long write access is remembered, so that revoking it takes
+// effect without a restart.
+const accessTTL = 5 * time.Minute
+
+// accessCache remembers who may write. Only access is cached: not having it can
+// change at any moment.
+type accessCache struct {
+	mu    sync.Mutex
+	until map[string]time.Time // "repo\x00person" → when to ask again
+}
+
+func (c *accessCache) mayWrite(repo, person string, ask func() (bool, error)) (bool, error) {
+	key := repo + "\x00" + person
+	c.mu.Lock()
+	until := c.until[key]
+	c.mu.Unlock()
+	if time.Now().Before(until) {
+		return true, nil
+	}
+	may, err := ask()
+	if err != nil || !may {
+		return false, err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.until == nil {
+		c.until = map[string]time.Time{}
+	}
+	c.until[key] = time.Now().Add(accessTTL)
+	return true, nil
 }
 
 // api runs a CLI's `api` command; body, if not nil, is sent as JSON.

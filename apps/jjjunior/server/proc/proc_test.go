@@ -38,6 +38,11 @@ func TestRun(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 
+	// Nothing can be asked on a terminal.
+	if _, err := Run(ctx, Cmd{}, "sh", "-c", ": </dev/tty"); err == nil {
+		t.Fatal("has a terminal")
+	}
+
 	why := errors.New("enough")
 	cancelled, cancel := context.WithCancelCause(ctx)
 	time.AfterFunc(50*time.Millisecond, func() { cancel(why) })

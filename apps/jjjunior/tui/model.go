@@ -154,10 +154,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.notice = "abort: " + msg.err.Error()
 		}
-	case configMsg, savedMsg, tea.PasteMsg:
-		if m.form != nil {
-			return m, m.form.update(m, msg)
-		}
 	case tea.KeyPressMsg:
 		if m.form != nil {
 			return m, m.form.update(m, msg)
@@ -171,6 +167,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var cmd tea.Cmd
 		m.view, cmd = m.view.Update(msg)
 		return m, cmd
+	default:
+		// The form's own messages, and its inputs' private ones such as a
+		// clipboard paste.
+		if m.form != nil {
+			return m, m.form.update(m, msg)
+		}
 	}
 	return m, nil
 }
@@ -190,16 +192,24 @@ func (m *model) apply(e protocol.Event) {
 
 	s, ok := m.byID[e.ID]
 	if !ok {
-		s = &step{id: e.ID, issue: e.Issue, title: e.Title, started: m.now()}
+		s = &step{id: e.ID, issue: e.Issue, title: e.Title, started: m.at(e.Started)}
 		m.byID[e.ID] = s
 		m.insert(s)
 	}
 	s.status, s.tokens = e.Status, e.Tokens
 	if e.Status != protocol.Running {
-		s.ended = m.now()
+		s.ended = m.at(e.Ended)
 	} else if !ok && m.follow { // a running step is sent again as it uses tokens
 		m.selectStep(slices.Index(m.steps, s))
 	}
+}
+
+// at is the server's time for something, or now if it sent none.
+func (m *model) at(milliseconds int64) time.Time {
+	if milliseconds == 0 {
+		return m.now()
+	}
+	return time.UnixMilli(milliseconds)
 }
 
 // insert keeps the steps of one issue together and the selection on the same step.

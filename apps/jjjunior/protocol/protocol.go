@@ -54,7 +54,10 @@ type Event struct {
 	Title  string `json:"title,omitempty"`  // step
 	Status string `json:"status,omitempty"` // step
 	Tokens int    `json:"tokens,omitempty"` // step: used so far, without cache reads
-	Step   string `json:"step,omitempty"`   // output
-	Kind   string `json:"kind,omitempty"`   // output: text, tool, result, log, error
-	Text   string `json:"text,omitempty"`   // output
+	// Unix milliseconds, so that a client attaching late shows the right times.
+	Started int64  `json:"started,omitempty"` // step
+	Ended   int64  `json:"ended,omitempty"`   // step
+	Step    string `json:"step,omitempty"`    // output
+	Kind    string `json:"kind,omitempty"`    // output: text, tool, result, log, error
+	Text    string `json:"text,omitempty"`    // output
 }

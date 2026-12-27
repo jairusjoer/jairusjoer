@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,11 +20,11 @@ type GitLab struct {
 	mu     sync.Mutex
 	userID int
 	user   string
-	access map[string]bool // "repo\x00user id" → may write
+	access accessCache
 }
 
 // NewGitLab returns the GitLab provider.
-func NewGitLab() *GitLab { return &GitLab{api: cli("glab"), access: map[string]bool{}} }
+func NewGitLab() *GitLab { return &GitLab{api: cli("glab")} }
 
 func project(repo string) string { return "projects/" + url.PathEscape(repo) }
 
@@ -163,32 +164,39 @@ func (g *GitLab) Comments(ctx context.Context, issue Issue, change *Change) ([]C
 
 var gitlabBot = regexp.MustCompile(`^(project|group)_\d+_bot`)
 
-// mayWrite reports whether a person is at least a developer of the project.
+// mayWrite reports whether a person, not a bot, is at least a developer of the
+// project. Only some bots can be told by their name; service accounts cannot.
 func (g *GitLab) mayWrite(ctx context.Context, repo string, id int, username string) (bool, error) {
 	if gitlabBot.MatchString(username) {
 		return false, nil
 	}
-	key := fmt.Sprintf("%s\x00%d", repo, id)
-	g.mu.Lock()
-	trusted, known := g.access[key]
-	g.mu.Unlock()
-	if known {
-		return trusted, nil
+	return g.access.mayWrite(repo, strconv.Itoa(id), func() (bool, error) {
+		var member struct {
+			AccessLevel int `json:"access_level"`
+		}
+		err := g.api.get(ctx, fmt.Sprintf("%s/members/all/%d", project(repo), id), &member)
+		if err != nil && !strings.Contains(err.Error(), "HTTP 404") {
+			return false, err
+		}
+		if member.AccessLevel < 30 {
+			return false, nil
+		}
+		var user struct{ Bot bool }
+		err = g.api.get(ctx, fmt.Sprintf("users/%d", id), &user)
+		return !user.Bot, err
+	})
+}
+
+// GitLab refuses longer titles.
+const maxTitle = 255
+
+// changeTitle names the change after the issue, shortened to fit.
+func changeTitle(issue string) string {
+	const prefix, suffix = `Draft: Resolve "`, `"`
+	if runes, room := []rune(issue), maxTitle-len(prefix)-len(suffix); len(runes) > room {
+		issue = string(runes[:room-1]) + "…"
 	}
-	var member struct {
-		AccessLevel int `json:"access_level"`
-	}
-	err := g.api.get(ctx, fmt.Sprintf("%s/members/all/%d", project(repo), id), &member)
-	if err != nil && !strings.Contains(err.Error(), "HTTP 404") {
-		return false, err
-	}
-	trusted = member.AccessLevel >= 30
-	if trusted { // not being a member can change, so only cache access
-		g.mu.Lock()
-		g.access[key] = true
-		g.mu.Unlock()
-	}
-	return trusted, nil
+	return prefix + issue + suffix
 }
 
 // Comment implements Provider.
@@ -286,7 +294,7 @@ func (g *GitLab) EnsureChange(ctx context.Context, issue Issue, branch, base str
 	err := g.api.send(ctx, "POST", project(issue.Repo)+"/merge_requests", map[string]any{
 		"source_branch":        branch,
 		"target_branch":        base,
-		"title":                fmt.Sprintf("Draft: Resolve %q", issue.Title),
+		"title":                changeTitle(issue.Title),
 		"description":          fmt.Sprintf("Closes #%d", issue.Number),
 		"assignee_ids":         []int{g.userID},
 		"remove_source_branch": true,
@@ -299,8 +307,10 @@ var gitlabPending = []string{"created", "waiting_for_resource", "waiting_for_cal
 type gitlabPipeline struct {
 	ID     int
 	SHA    string
+	Ref    string
 	Status string
 	Source string
+	WebURL string `json:"web_url"`
 }
 
 // pipelines lists what ran for the change's head commit. That includes merge
@@ -333,9 +343,31 @@ func (g *GitLab) pipelines(ctx context.Context, repo string, change Change) ([]g
 		found = append(found, p)
 	}
 	// Schedules and Duo workflows say nothing about the change.
-	return slices.DeleteFunc(found, func(p gitlabPipeline) bool {
+	return latest(slices.DeleteFunc(found, func(p gitlabPipeline) bool {
 		return p.Source == "schedule" || p.Source == "duo_workflow"
-	}), nil
+	})), nil
+}
+
+// latest keeps the newest pipeline of each ref and source, since running one
+// again replaces the result. A push can be run again by hand or over the API;
+// any other source says something different. A skipped pipeline replaces
+// nothing.
+func latest(pipelines []gitlabPipeline) []gitlabPipeline {
+	slices.SortFunc(pipelines, func(a, b gitlabPipeline) int { return b.ID - a.ID })
+	seen := map[string]bool{}
+	return slices.DeleteFunc(pipelines, func(p gitlabPipeline) bool {
+		if p.Status == "skipped" {
+			return false
+		}
+		source := p.Source
+		if source == "web" || source == "api" {
+			source = "push"
+		}
+		key := p.Ref + "\x00" + source
+		old := seen[key]
+		seen[key] = true
+		return old
+	})
 }
 
 // CI implements Provider.
@@ -347,52 +379,113 @@ func (g *GitLab) CI(ctx context.Context, repo string, change Change) (CI, error)
 	if len(pipelines) == 0 {
 		return CI{State: CINone}, nil
 	}
-	var failed []int
-	passed, manual := false, false
+	var failed []gitlabPipeline
+	passed, manual, skipped, canceled := false, false, false, false
 	for _, p := range pipelines {
 		switch {
 		case slices.Contains(gitlabPending, p.Status):
 			return CI{State: CIRunning}, nil
 		case p.Status == "failed":
-			failed = append(failed, p.ID)
+			failed = append(failed, p)
 		case p.Status == "manual": // a manual job that later stages wait for
 			manual = true
-		case p.Status != "canceled":
+		case p.Status == "success":
 			passed = true
+		case p.Status == "skipped":
+			skipped = true
+		case p.Status == "canceled": // and not run again since
+			canceled = true
 		}
 	}
 	if len(failed) == 0 {
 		switch {
 		case manual:
 			return CI{State: CIBlocked, Logs: "A pipeline waits for a manual job."}, nil
+		case canceled: // what it would have checked is unknown
+			return CI{State: CIBlocked, Logs: "A pipeline was canceled; run it again."}, nil
 		case passed:
 			return CI{State: CIPassed}, nil
+		case skipped: // as with [skip ci] in a commit message
+			return CI{State: CIBlocked, Logs: "Every pipeline was skipped, so nothing was checked."}, nil
 		}
-		return CI{State: CIFailed, Logs: "Every pipeline was canceled."}, nil
+		return CI{State: CIBlocked, Logs: "No pipeline succeeded."}, nil
 	}
 
 	var logs strings.Builder
-	for _, id := range failed {
-		var jobs []struct {
-			ID     int
-			Name   string
-			WebURL string `json:"web_url"`
-		}
-		if err := g.api.get(ctx, fmt.Sprintf("%s/pipelines/%d/jobs?scope[]=failed&per_page=20", project(repo), id), &jobs); err != nil {
+	for _, p := range failed {
+		before := logs.Len()
+		if err := g.failures(ctx, project(repo), p.ID, 0, &logs); err != nil {
 			return CI{}, err
 		}
-		for _, job := range jobs {
-			trace, err := g.api(ctx, nil, fmt.Sprintf("%s/jobs/%d/trace", project(repo), job.ID))
-			if err != nil {
-				trace = []byte("log unavailable: " + err.Error())
-			}
-			// glab prints a trace as it is, unless it happens to be JSON.
-			var text string
-			if json.Unmarshal(trace, &text) != nil {
-				text = string(trace)
-			}
-			logs.WriteString(logTail(job.Name, job.WebURL, text))
+		if logs.Len() == before {
+			fmt.Fprintf(&logs, "### Pipeline %s\n\nFailed without a job log.\n\n", p.WebURL)
 		}
 	}
 	return CI{State: CIFailed, Logs: logs.String()}, nil
+}
+
+// maxTriggers is how deep pipelines triggered by pipelines are followed.
+const maxTriggers = 3
+
+// failures writes the logs of a pipeline's failed jobs, and of those in the
+// pipelines it triggered.
+func (g *GitLab) failures(ctx context.Context, project string, pipeline, depth int, logs *strings.Builder) error {
+	var jobs []struct {
+		ID      int
+		Name    string
+		WebURL  string `json:"web_url"`
+		Allowed bool   `json:"allow_failure"`
+	}
+	if err := g.api.get(ctx, fmt.Sprintf("%s/pipelines/%d/jobs?scope[]=failed&per_page=20", project, pipeline), &jobs); err != nil {
+		return err
+	}
+	for _, job := range jobs {
+		if job.Allowed {
+			continue
+		}
+		trace, err := g.api(ctx, nil, fmt.Sprintf("%s/jobs/%d/trace", project, job.ID))
+		if err != nil {
+			trace = []byte("log unavailable: " + err.Error())
+		}
+		// glab prints a trace as it is, unless it happens to be JSON.
+		var text string
+		if json.Unmarshal(trace, &text) != nil {
+			text = string(trace)
+		}
+		logs.WriteString(logTail(job.Name, job.WebURL, text))
+	}
+
+	var triggers []struct {
+		Name       string
+		WebURL     string `json:"web_url"`
+		Allowed    bool   `json:"allow_failure"`
+		Downstream *struct {
+			ID     int
+			WebURL string `json:"web_url"`
+		} `json:"downstream_pipeline"`
+	}
+	if err := g.api.get(ctx, fmt.Sprintf("%s/pipelines/%d/bridges?scope[]=failed&per_page=20", project, pipeline), &triggers); err != nil {
+		return err
+	}
+	for _, t := range triggers {
+		if t.Allowed {
+			continue
+		}
+		before := logs.Len()
+		if d := t.Downstream; d != nil && depth < maxTriggers {
+			// It can be in another project, which only its address names.
+			address, err := url.Parse(d.WebURL)
+			if err == nil {
+				path, _, _ := strings.Cut(strings.TrimPrefix(address.Path, "/"), "/-/pipelines/")
+				err = g.failures(ctx, "projects/"+url.PathEscape(path), d.ID, depth+1, logs)
+			}
+			if err != nil {
+				fmt.Fprintf(logs, "### Pipeline %s\n\nLog unavailable: %s\n\n", d.WebURL, err)
+			}
+		}
+		if logs.Len() == before {
+			fmt.Fprintf(logs, "### Job %q %s\n\nThe pipeline it triggers failed.\n\n", t.Name, t.WebURL)
+		}
+	}
+	return nil
 }

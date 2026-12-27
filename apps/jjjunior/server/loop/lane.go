@@ -83,6 +83,10 @@ func Infer(facts Facts) Decision {
 		d.Lane, d.Action = Rework, Implement
 	case last != nil && (last.State == Approved || last.State == NeedsHuman):
 		d.Lane, d.Action = Review, Wait
+	// Without a marker nothing says which comments the implementer got before the
+	// run was cut off, so it gets them again.
+	case facts.Change != nil && last == nil && !seen.IsZero():
+		d.Lane, d.Action = Rework, Implement
 	case facts.Change != nil && (review == nil || review.SHA != facts.Change.Head):
 		d.Lane, d.Action = Review, Verify
 	case review != nil && review.State == ChangesRequested:

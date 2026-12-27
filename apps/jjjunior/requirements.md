@@ -16,7 +16,7 @@
 - Expects configured harness by user, warns if not found based on list of defined harnesses
 - Server is headless and thus can be steered via TUI, GUI, Web frontend, etc.
 - Separate server into server/ directory, tui from draft/jjjunior-terminal ui in tui/ directory
-- dev command starts both server and provided tui
+- preview command starts both server and provided tui; dev runs the tui on a mock server
 - use Go instead of Typescript for the server
 - Keep configuration surface minimal at start, assume sane defaults wherever possible
 - Configurable:

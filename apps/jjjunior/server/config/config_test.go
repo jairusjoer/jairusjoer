@@ -65,6 +65,21 @@ func TestBadFiles(t *testing.T) {
 	}
 }
 
+func TestLoadNormalises(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	content := `{"scope":" my-group/ ","assignee":" me ","triggerLabel":" jj "}`
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s, err := load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := s.Get(); c.Scope != "my-group" || c.Assignee != "me" || c.TriggerLabel != "jj" {
+		t.Fatalf("%+v", c)
+	}
+}
+
 func TestSaveFails(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "file")

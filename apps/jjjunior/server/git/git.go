@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/proc"
 )
@@ -61,9 +62,22 @@ func (g *Git) lock(clone string) func() {
 // Worktree links stay absolute, which is what sanitize checks.
 var safety = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "worktree.useRelativePaths=false"}
 
+// networkTimeout bounds fetching and pushing. Cloning can take far longer, and
+// is left to the caller's context.
+var networkTimeout = 10 * time.Minute
+
 func run(ctx context.Context, dir string, args ...string) (string, error) {
+	if args[0] == "fetch" || args[0] == "push" {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeoutCause(ctx, networkTimeout, fmt.Errorf("no result within %s", networkTimeout))
+		defer cancel()
+	}
 	// Never stop to ask for credentials: there is nobody to answer.
 	cmd := proc.Cmd{Dir: dir, Env: []string{"GIT_TERMINAL_PROMPT=0"}}
+	if dir != "" {
+		// Should dir stop being a repository, one around it must not stand in.
+		cmd.Env = append(cmd.Env, "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
+	}
 	out, err := proc.Run(ctx, cmd, "git", append(slices.Clone(safety), args...)...)
 	if err != nil {
 		return "", fmt.Errorf("git %s: %w", args[0], err)
@@ -98,11 +112,20 @@ func (g *Git) Prepare(ctx context.Context, space string, ref Ref, url, base stri
 		if err != nil {
 			return nil, err
 		}
-		if err := errors.Join(os.WriteFile(pristine(clone), config, 0o600), os.Rename(partial, clone)); err != nil {
+		// Written first: a clone without it could never be used.
+		if err := os.WriteFile(pristine(clone), config, 0o600); err != nil {
+			return nil, err
+		}
+		if err := os.Rename(partial, clone); err != nil {
 			return nil, err
 		}
 	}
 	w := &Worktree{Dir: dir, Branch: Branch(ref.Number), git: g, clone: clone}
+	if orphaned(dir) { // added again below
+		if err := os.RemoveAll(dir); err != nil {
+			return nil, err
+		}
+	}
 	if err := w.sanitize(); err != nil {
 		return nil, err
 	}
@@ -133,6 +156,18 @@ func (g *Git) Prepare(ctx context.Context, space string, ref Ref, url, base stri
 		}
 	}
 	return w, w.update(ctx, base, remote, noRemote == nil)
+}
+
+// orphaned reports whether dir is a worktree of a clone that has since been
+// deleted, which leaves nothing for git to work with.
+func orphaned(dir string) bool {
+	link, err := os.ReadFile(filepath.Join(dir, ".git"))
+	if err != nil {
+		return false
+	}
+	gitDir, found := strings.CutPrefix(strings.TrimSpace(string(link)), "gitdir: ")
+	_, err = os.Stat(gitDir)
+	return found && errors.Is(err, fs.ErrNotExist)
 }
 
 // pristine is where the clone's configuration is kept as git wrote it.
@@ -192,6 +227,16 @@ func (w *Worktree) recover(ctx context.Context) error {
 	if err := os.RemoveAll(filepath.Join(gitDir, "index.lock")); err != nil {
 		return err
 	}
+	// Aborting would throw away conflicts that were resolved but not committed,
+	// so they are kept with the leftovers first.
+	if _, err := run(ctx, w.Dir, "rev-parse", "--verify", "--quiet", "MERGE_HEAD"); err == nil {
+		// Fails while conflicts are unresolved, and then there is nothing to keep.
+		if resolved, err := run(ctx, w.Dir, "stash", "create"); err == nil && resolved != "" {
+			if _, err := run(ctx, w.Dir, "update-ref", "refs/jjjunior/leftovers/"+w.Branch+"/"+resolved, resolved); err != nil {
+				return err
+			}
+		}
+	}
 	for _, operation := range []string{"merge", "rebase", "cherry-pick", "revert"} {
 		_, _ = run(ctx, w.Dir, operation, "--abort") // fails when there is none
 	}
@@ -203,6 +248,29 @@ func (w *Worktree) recover(ctx context.Context) error {
 // pushedRef remembers that the branch has been on the remote.
 func (w *Worktree) pushedRef() string { return "refs/jjjunior/pushed/" + w.Branch }
 
+// setAside clears the worktree of what is not committed and keeps it under a
+// ref of the branch's own. The stash itself is shared by every worktree of the
+// clone, so another issue's agent could pop it.
+func (w *Worktree) setAside(ctx context.Context) error {
+	dirty, err := run(ctx, w.Dir, "status", "--porcelain", "--untracked-files=normal")
+	if err != nil || dirty == "" {
+		return err
+	}
+	before, _ := run(ctx, w.Dir, "rev-parse", "--verify", "--quiet", "refs/stash") // empty without one
+	if _, err := run(ctx, w.Dir, "stash", "push", "--include-untracked", "--message", "jjjunior leftovers of "+w.Branch); err != nil {
+		return err
+	}
+	stash, err := run(ctx, w.Dir, "rev-parse", "--verify", "--quiet", "refs/stash")
+	if err != nil || stash == before {
+		return nil // nothing that git would stash
+	}
+	if _, err := run(ctx, w.Dir, "update-ref", "refs/jjjunior/leftovers/"+w.Branch+"/"+stash, stash); err != nil {
+		return err
+	}
+	_, err = run(ctx, w.Dir, "stash", "drop", "--quiet")
+	return err
+}
+
 // update stashes leftovers and fast-forwards to what was pushed meanwhile.
 func (w *Worktree) update(ctx context.Context, base, remote string, pushed bool) error {
 	if err := w.recover(ctx); err != nil {
@@ -212,14 +280,8 @@ func (w *Worktree) update(ctx context.Context, base, remote string, pushed bool)
 	if err != nil {
 		return err
 	}
-	dirty, err := run(ctx, w.Dir, "status", "--porcelain")
-	if err != nil {
+	if err := w.setAside(ctx); err != nil {
 		return err
-	}
-	if dirty != "" {
-		if _, err := run(ctx, w.Dir, "stash", "push", "--include-untracked", "-m", "jjjunior leftovers"); err != nil {
-			return err
-		}
 	}
 	if current != w.Branch {
 		if _, err := run(ctx, w.Dir, "switch", w.Branch); err != nil {
@@ -266,6 +328,16 @@ func (w *Worktree) Head(ctx context.Context) (string, error) {
 	return run(ctx, w.Dir, "rev-parse", "HEAD")
 }
 
+// OnBranch reports an error unless the issue branch is checked out: commits made
+// anywhere else would be judged but never pushed.
+func (w *Worktree) OnBranch(ctx context.Context) error {
+	current, err := run(ctx, w.Dir, "branch", "--show-current") // empty if detached
+	if err == nil && current != w.Branch {
+		err = fmt.Errorf("the agent left branch %s in %s; commits made elsewhere are not pushed", w.Branch, w.Dir)
+	}
+	return err
+}
+
 // HasCommits reports whether the branch has commits that since does not have.
 func (w *Worktree) HasCommits(ctx context.Context, since string) (bool, error) {
 	count, err := run(ctx, w.Dir, "rev-list", "--count", since+"..refs/heads/"+w.Branch)
@@ -294,6 +366,16 @@ func (w *Worktree) StartOver(ctx context.Context, base, merged string) error {
 	if err := w.sanitize(); err != nil {
 		return err
 	}
+	// A fast-forward merge leaves the branch at base, and the remote one may be
+	// gone, which the push below would take for a change to it.
+	head, err := w.Head(ctx)
+	if err != nil {
+		return err
+	}
+	tip, err := run(ctx, w.Dir, "rev-parse", "origin/"+base)
+	if err != nil || tip == head {
+		return err
+	}
 	// Pushed first: if that fails, nothing has changed here either.
 	ref := "refs/heads/" + w.Branch
 	if _, err := run(ctx, w.Dir, "push", "--force-with-lease="+ref+":"+merged, "origin", "origin/"+base+":"+ref); err != nil {
@@ -302,8 +384,21 @@ func (w *Worktree) StartOver(ctx context.Context, base, merged string) error {
 	if _, err := run(ctx, w.Dir, "reset", "--hard", "origin/"+base); err != nil {
 		return err
 	}
-	_, err := run(ctx, w.Dir, "update-ref", w.pushedRef(), ref)
+	_, err = run(ctx, w.Dir, "update-ref", w.pushedRef(), ref)
 	return err
+}
+
+// Stash puts aside what was not committed, so that it is judged without it:
+// only commits are pushed.
+func (w *Worktree) Stash(ctx context.Context) error {
+	defer w.git.lock(w.clone)()
+	if err := w.sanitize(); err != nil {
+		return err
+	}
+	if err := w.recover(ctx); err != nil {
+		return err
+	}
+	return w.setAside(ctx)
 }
 
 // Restore puts the branch and its files back to commit, undoing whatever a
@@ -360,6 +455,9 @@ func (g *Git) Remove(ctx context.Context, space string, ref Ref) error {
 		return err
 	}
 	defer g.lock(clone)()
+	if orphaned(dir) {
+		return os.RemoveAll(dir)
+	}
 	if err := (&Worktree{Dir: dir, clone: clone}).sanitize(); err != nil {
 		return err
 	}

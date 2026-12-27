@@ -35,9 +35,10 @@ func (m *model) listWidth() int { return max(24, min(m.width/3, 44)) }
 func (m *model) paneHeight() int { return max(frame+2, m.height-headerHeight-footerHeight) }
 
 func (m *model) layout() {
+	atBottom := m.view.AtBottom() // somebody reading further up stays there
 	m.view.SetWidth(max(1, m.width-m.listWidth()-frame-padding))
 	m.view.SetHeight(max(1, m.paneHeight()-frame-1)) // one line for the pane title
-	m.refresh(true)
+	m.refresh(atBottom)
 }
 
 func (m *model) icon(status string) string {

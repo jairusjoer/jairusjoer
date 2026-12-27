@@ -7,7 +7,7 @@ Runs coding agents on issues from GitLab or GitHub: one implements, CI verifies,
 You need Go, git, `glab` or `gh` logged in, and `claude` or `opencode`. Git clones over SSH.
 
 ```sh
-pnpm nx run jjjunior:dev    # server and TUI; quitting the TUI stops both
+pnpm nx run jjjunior:preview   # server and TUI; quitting the TUI stops both
 ```
 
 For a self-hosted instance set `GITLAB_HOST` or `GH_HOST`; otherwise `glab` and `gh` pick a host from the directory the server starts in.
@@ -21,7 +21,7 @@ To keep runs going without a terminal, start the server on its own and attach th
 ```sh
 pnpm nx run jjjunior:build
 cd apps/jjjunior            # the server reads config.json from here
-dist/server &
+nohup dist/server > dist/server.log 2>&1 &   # nohup: outlives the terminal
 dist/tui                    # quitting leaves runs going
 ```
 
@@ -36,7 +36,7 @@ dist/tui                    # quitting leaves runs going
 | `harness`      |                | `claude` or `opencode`                               |
 | `assignee`     | the CLI's user | whose issues to work on                              |
 | `triggerLabel` | `jjjunior`     | label that opts an issue in                          |
-| `maxRounds`    | `3`            | CI attempts per round, and review rounds             |
+| `maxRounds`    | `3`            | CI fixes per round, and review rounds                |
 | `parallel`     | `2`            | issues worked on at once                             |
 | `timeout`      | `60m`          | longest wait for one agent call, or for CI to finish |
 
@@ -71,5 +71,5 @@ The reviewer cannot use the edit tools, ignores settings, hooks and plugins from
 ```sh
 pnpm nx run jjjunior:typecheck
 pnpm nx run jjjunior:test   # fails below 90% coverage
-pnpm nx run jjjunior:mock   # the TUI on made-up runs: no issues, agents or config
+pnpm nx run jjjunior:dev    # the TUI on made-up runs: no issues, agents or config
 ```
