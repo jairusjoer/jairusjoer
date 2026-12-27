@@ -71,4 +71,5 @@ The reviewer cannot use the edit tools, ignores settings, hooks and plugins from
 ```sh
 pnpm nx run jjjunior:typecheck
 pnpm nx run jjjunior:test   # fails below 90% coverage
+pnpm nx run jjjunior:mock   # the TUI on made-up runs: no issues, agents or config
 ```
