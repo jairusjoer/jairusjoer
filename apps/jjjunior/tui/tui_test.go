@@ -1,0 +1,297 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/protocol"
+)
+
+// fakeServer answers like the server does, over a real socket.
+type fakeServer struct {
+	mu      sync.Mutex
+	saved   protocol.Config
+	aborted string
+}
+
+func serve(t *testing.T) (*fakeServer, *client) {
+	dir, err := os.MkdirTemp("/tmp", "jj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	listener, err := net.Listen("unix", filepath.Join(dir, "s"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fakeServer{}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /status", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(protocol.Status{Warnings: []string{"claude not found"}})
+	})
+	mux.HandleFunc("GET /config", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(protocol.Config{Provider: "gitlab", MaxRounds: 3, Parallel: 2, Timeout: "60m"})
+	})
+	mux.HandleFunc("PUT /config", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		_ = json.NewDecoder(r.Body).Decode(&f.saved)
+		if f.saved.Scope == "bad" {
+			http.Error(w, "scope is wrong", http.StatusBadRequest)
+		}
+	})
+	mux.HandleFunc("POST /issues/{id}/abort", func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.aborted = r.PathValue("id")
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /events", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "event: step\ndata: {\"type\":\"step\",\"id\":\"1\",\"issue\":\"g/p#1\",\"title\":\"review\",\"status\":\"running\"}\n\n")
+	})
+	server := &http.Server{Handler: mux}
+	go func() { _ = server.Serve(listener) }()
+	t.Cleanup(func() { _ = server.Close() })
+	return f, newClient(listener.Addr().String())
+}
+
+// drive feeds a message to the model and then whatever its commands return,
+// apart from timers.
+func drive(m *model, msg tea.Msg) {
+	_, cmd := m.Update(msg)
+	collect(m, cmd)
+}
+
+func collect(m *model, cmd tea.Cmd) {
+	if cmd == nil {
+		return
+	}
+	result := make(chan tea.Msg, 1)
+	go func() { result <- cmd() }()
+	select {
+	case msg := <-result:
+		switch msg := msg.(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				collect(m, c)
+			}
+		case configMsg, savedMsg, abortedMsg:
+			drive(m, msg)
+		}
+	case <-time.After(200 * time.Millisecond):
+	}
+}
+
+func press(m *model, keys ...string) {
+	special := map[string]rune{"up": tea.KeyUp, "down": tea.KeyDown, "enter": tea.KeyEnter, "esc": tea.KeyEscape, "tab": tea.KeyTab}
+	for _, k := range keys {
+		msg := tea.KeyPressMsg{Text: k, Code: []rune(k)[0]}
+		if code, ok := special[k]; ok {
+			msg = tea.KeyPressMsg{Code: code}
+		}
+		drive(m, msg)
+	}
+}
+
+func screen(m *model) string { return ansi.Strip(m.View().Content) }
+
+func expect(t *testing.T, m *model, parts ...string) {
+	t.Helper()
+	for _, part := range parts {
+		if !strings.Contains(screen(m), part) {
+			t.Fatalf("no %q in\n%s", part, screen(m))
+		}
+	}
+}
+
+func stepEvent(id, issue, title, status string) protocol.Event {
+	return protocol.Event{Type: protocol.Step, ID: id, Issue: issue, Title: title, Status: status}
+}
+
+func TestRuns(t *testing.T) {
+	f, c := serve(t)
+	m := newModel(c)
+	if screen(m) != "" {
+		t.Fatal("drawn without a size")
+	}
+	drive(m, tea.WindowSizeMsg{Width: 120, Height: 20})
+	expect(t, m, "waiting for the server")
+	drive(m, connectedMsg{})
+	drive(m, m.loadStatus())
+	drive(m, statusTickMsg{})
+	drive(m, m.spin.Tick())
+	m.Init()
+	expect(t, m, "watching", "claude not found", "config", "quit")
+
+	drive(m, stepEvent("1", "g/p#1", "implement", protocol.Running))
+	drive(m, stepEvent("2", "g/p#2", "implement", protocol.Running))
+	drive(m, stepEvent("3", "g/p#1", "CI", protocol.Running))
+	for _, kind := range []string{"text", "tool", "result", "error", "log"} {
+		drive(m, protocol.Event{Type: protocol.Output, Step: "3", Kind: kind, Text: kind + " \x1b[31mline\x07"})
+	}
+	drive(m, protocol.Event{Type: protocol.Output, Text: "from the server"})
+	expect(t, m, "working", "g/p#1", "g/p#2", "g/p#1 · CI · running", "▸ tool line", "result line")
+	if m.steps[2].title != "CI" {
+		t.Fatal("steps of an issue are not together")
+	}
+
+	drive(m, stepEvent("1", "g/p#1", "implement", protocol.Done))
+	drive(m, stepEvent("2", "g/p#2", "implement", protocol.Failed))
+	drive(m, stepEvent("3", "g/p#1", "CI", protocol.Aborted))
+	expect(t, m, "✔", "✖", "⊘", "watching")
+
+	drive(m, stepEvent("4", "g/p#1", "review", protocol.Running))
+	press(m, "up", "k")
+	expect(t, m, "g/p#1 · implement · done")
+	press(m, "down", "j", "f")
+	expect(t, m, "g/p#1 · review · running")
+	press(m, "tab", "g", "G", "up", "down", "tab")
+
+	press(m, "x")
+	expect(t, m, "Press x again to abort the run of g/p#1")
+	press(m, "x")
+	if f.aborted != "g/p#1" {
+		t.Fatal(f.aborted)
+	}
+	drive(m, abortedMsg{errors.New("no run")})
+	expect(t, m, "abort: no run")
+
+	drive(m, tea.MouseClickMsg{Button: tea.MouseLeft, X: 80, Y: 5})
+	if !m.outputFocus {
+		t.Fatal("click did not focus the output")
+	}
+	for y := range 20 {
+		drive(m, tea.MouseClickMsg{Button: tea.MouseLeft, X: 3, Y: y})
+	}
+	drive(m, tea.MouseClickMsg{Button: tea.MouseRight, X: 3, Y: 3})
+	drive(m, tea.MouseWheelMsg{Button: tea.MouseWheelUp})
+
+	for i := range maxLines + 10 {
+		m.current().append(fmt.Sprint(i))
+	}
+	if len(m.current().lines) != maxLines || elapsed(90*time.Second) != "1m30s" || elapsed(time.Second) != "1s" {
+		t.Fatal(len(m.current().lines))
+	}
+	drive(m, disconnectedMsg{})
+	expect(t, m, "waiting for the server")
+	drive(m, connectedMsg{})
+	if len(m.steps) != 1 {
+		t.Fatal("steps kept across a reconnect")
+	}
+	press(m, "x")
+	if m.confirmAbort != "" {
+		t.Fatal("nothing to abort")
+	}
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'q', Text: "q"}); cmd() != (tea.QuitMsg{}) {
+		t.Fatal("q does not quit")
+	}
+}
+
+func TestTokens(t *testing.T) {
+	m := newModel(newClient("/tmp/jj-nothing-here"))
+	drive(m, tea.WindowSizeMsg{Width: 120, Height: 20})
+	first := stepEvent("1", "g/p#1", "implement", protocol.Running)
+	drive(m, first)
+	drive(m, stepEvent("2", "g/p#2", "review", protocol.Running))
+	first.Tokens = 12_345
+	drive(m, first)
+	expect(t, m, "12.3k  0s", "g/p#2 · review") // an update does not take the selection
+	if count(999) != "999" || count(999_950) != "1.0M" {
+		t.Fatal(count(999), count(999_950))
+	}
+}
+
+func TestConfig(t *testing.T) {
+	f, c := serve(t)
+	m := newModel(c)
+	drive(m, tea.WindowSizeMsg{Width: 100, Height: 24})
+	press(m, "c")
+	expect(t, m, "Configuration", "provider", "gitlab", "60m", "enter save")
+
+	press(m, "down", "g", "enter")
+	expect(t, m, "saved")
+	if f.saved.Scope != "g" || f.saved.Provider != "gitlab" || f.saved.MaxRounds != 3 {
+		t.Fatalf("%+v", f.saved)
+	}
+	press(m, "a", "d", "enter")
+	drive(m, tea.PasteMsg{Content: "x"})
+	m.form.inputs[1].SetValue("bad")
+	press(m, "enter")
+	expect(t, m, "scope is wrong")
+	m.form.inputs[5].SetValue("many")
+	press(m, "enter")
+	expect(t, m, "maxRounds must be a number")
+
+	press(m, "up", "up")
+	expect(t, m, fields[len(fields)-1].hint)
+	press(m, "tab")
+	drive(m, tea.MouseClickMsg{Button: tea.MouseLeft, X: 3, Y: 3})
+	if _, cmd := m.Update(tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}); cmd() != (tea.QuitMsg{}) {
+		t.Fatal("ctrl+c does not quit")
+	}
+	press(m, "esc")
+	if m.form != nil {
+		t.Fatal("still open")
+	}
+}
+
+func TestConfigUnavailable(t *testing.T) {
+	m := newModel(newClient("/tmp/jj-nothing-here"))
+	drive(m, tea.WindowSizeMsg{Width: 100, Height: 24})
+	press(m, "c", "enter")
+	expect(t, m, "connect")
+	if m.form.loaded {
+		t.Fatal("loaded")
+	}
+}
+
+func TestFollow(t *testing.T) {
+	_, c := serve(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	var got []string
+	follow(ctx, c, func(msg tea.Msg) {
+		got = append(got, fmt.Sprintf("%T", msg))
+		if len(got) == 6 { // connected, step and end of stream, twice
+			cancel()
+		}
+	}, time.Millisecond)
+	if strings.Join(got[:3], " ") != "main.connectedMsg protocol.Event main.disconnectedMsg" {
+		t.Fatal(got)
+	}
+}
+
+func TestRunProgram(t *testing.T) {
+	_, c := serve(t)
+	input, keys := io.Pipe()
+	size := func() (int, int, error) { return 80, 24, nil }
+	done := make(chan error)
+	go func() {
+		done <- run(context.Background(), c, size, tea.WithInput(input), tea.WithOutput(io.Discard))
+	}()
+	time.Sleep(700 * time.Millisecond)
+	if _, err := keys.Write([]byte("q")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("did not quit")
+	}
+}

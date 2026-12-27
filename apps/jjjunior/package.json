@@ -2,7 +2,16 @@
   "name": "jjjunior",
   "version": "0.0.11",
   "private": true,
+  "nx": {
+    "targets": {
+      "dev": {
+        "continuous": true
+      }
+    }
+  },
   "scripts": {
+    "dev": "mkdir -p dist && go build -o dist/ ./server ./tui && { dist/server 2>dist/server.log & pid=$!; trap 'kill $pid 2>/dev/null; wait $pid' EXIT; dist/tui; }",
+    "build": "mkdir -p dist && go build -o dist/ ./server ./tui",
     "typecheck": "go vet ./...",
     "test": "mkdir -p dist && go test -coverprofile=dist/coverage.out ./... && go tool cover -func=dist/coverage.out | awk '/^total:/ { print; if ($3 + 0 < 90) exit 1 }'"
   }
