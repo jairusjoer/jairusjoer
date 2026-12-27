@@ -45,7 +45,8 @@ apps/jjjunior/
     provider/      provider.go, gitlab.go, github.go
     harness/       harness.go, claude.go, opencode.go
     git/           clones and worktrees
-  tui/             main.go, client.go, model.go, view.go
+    proc/          runs external programs
+  tui/             main.go, client.go, model.go, view.go, form.go
   protocol/        JSON types shared by server and TUI
   go.mod           one module, two binaries
   package.json     name, version and Nx targets only
@@ -87,8 +88,10 @@ The lane is derived on every poll from observable facts, not from work item stat
 | Last review marker is `changes-requested`           | rework | run implementer     |
 | No PR/MR and no marker                              | to do  | run implementer     |
 
-- A **marker** is a hidden HTML comment in every jjjunior comment, such as `<!-- jjjunior state=approved sha=abc123 round=2 -->`. It makes the round count and the last verdict survive restarts. `[P]`
-- **Human feedback** is an issue comment or unresolved PR/MR review comment without a marker. jjjunior posts as the user, so authorship cannot tell them apart. It counts with or without a PR/MR, so that the answer to a blocked agent restarts it. `[P]`
+- A **marker** is a hidden HTML comment in every jjjunior comment, such as `<!-- jjjunior state=approved sha=abc123 round=2 seen=1767225600000 -->`. It makes the round count and the last verdict survive restarts. Only markers written by the CLI's own user count; anybody else's is plain text. `[P]`
+- `seen` is the time of the newest human comment the implementer was given. Anything later is feedback, so a comment made during a run is not lost. `[P]`
+- **Human feedback** is an issue comment, PR/MR comment, review summary or unresolved review comment without a marker. jjjunior posts as the user, so authorship cannot tell them apart. It counts with or without a PR/MR, so that the answer to a blocked agent restarts it. `[P]`
+- Comments are read only from people with write access (GitLab developer and up; GitHub owner, member or collaborator), never from bots. They steer an agent, so strangers on a public project must not be able to. `[P]`
 - Retry and "please change this" are both just a comment. The round count restarts after human feedback. `[P]`
 - If the provider board has a matching lane, the server moves the card there for visibility. It never reads the card's position as state. `[P]`
 
@@ -96,11 +99,13 @@ The lane is derived on every poll from observable facts, not from work item stat
 
 1. **Implement**: prepare the worktree (branch `issue-<number>`), run the implementer, require at least one commit. `[C]`
 2. **Publish**: push and ensure a draft PR/MR that closes the issue and is assigned to the user. `[C]`
-3. **CI**: wait for every pipeline or check on the commit. On failure, give the failed jobs' log tails to the implementer. None within 3 minutes means the repo has no CI. `[C]`
+3. **CI**: wait for every pipeline or check on the commit. On failure, give the failed jobs' log tails to the implementer. None within 3 minutes means the repo has no CI. `[C]` A blocking manual job or a workflow awaiting approval ends with `needs-human`. `[P]`
 4. **Review**: a fresh, read-only reviewer runs tests itself and returns a verdict. `[C]`
 5. Rejected: post findings and go to 1 with a fresh session. Approved: post the summary and the reviewer's verification. `[C]`
 
 `maxRounds` caps CI fixes per round and review rounds. `[C]`
+
+The reviewer is read-only by convention and tool rules, not by a sandbox. Its changes are discarded, it takes no settings or plugins from the branch, and the server restores the clone's git config and runs its own git without hooks after every agent call. Agents are denied `git push`, `gh` and `glab`. `[P]`
 
 Every end that needs a person posts a comment with a `needs-human` or `approved` marker: approved, agent blocked on a question, round cap, CI still failing, no commits, error or timeout. `[C]`
 
@@ -110,6 +115,7 @@ A running agent is aborted when the issue stops being eligible (closed, unassign
 
 - One clone per repo and one worktree per issue; git operations are serialised per repo. `[C]`
 - Re-runs reuse the branch and fast-forward to commits a human pushed. Uncommitted leftovers are stashed; diverged history fails the run. `[C]`
+- A branch that was pushed and has since been deleted on the remote starts over from the default branch. So does a kept branch whose change was merged, which is force-pushed only if nothing was added to it since. `[P]`
 - Clones and worktrees live in the user cache directory (`os.UserCacheDir()/jjjunior`), not in the monorepo. `[P]`
 
 ## 6. Providers `[R]`
@@ -147,7 +153,7 @@ type Harness interface {
 
 ## 8. Configuration `[R]`
 
-A JSON file at `os.UserConfigDir()/jjjunior/config.json`, overridable with `--config`. `[P]` (JSON needs no dependency.) Clients read and save it through the API; the server writes it atomically and applies changes without a restart.
+A gitignored `config.json` in the project root, read from the server's working directory and overridable with `--config`. `[P]` (JSON needs no dependency.) Clients read and save it through the API; the server writes it atomically and applies changes without a restart.
 
 | Key            | Default                        | Source                                       |
 | -------------- | ------------------------------ | -------------------------------------------- |
@@ -176,7 +182,7 @@ HTTP with JSON over a Unix socket in the user's cache directory, readable by tha
 | `POST /issues/{id}/abort`    | abort the run                                          |
 | `GET /events`                | server-sent events: step changes and agent output      |
 
-Events follow the draft TUI: `step {id, issue, title, status}` and `output {step, kind, text}`. The server keeps a bounded output buffer per step and replays it to a client that connects.
+Events follow the draft TUI: `step {id, issue, title, status, tokens}` and `output {step, kind, text}`. The server keeps a bounded output buffer per step and replays it to a client that connects.
 
 ## 10. TUI
 
@@ -192,7 +198,7 @@ Changes `[P]`:
 
 ## 11. Development and quality
 
-- `pnpm nx run jjjunior:dev` starts the server and the TUI together. `[R]` The TUI must work under Nx's piped stdio (the draft opens the TTY itself).
+- `pnpm nx run jjjunior:dev` starts the server and the TUI together, and stops both when the TUI quits. `[R]` The TUI must work under Nx's piped stdio (the draft opens the TTY itself).
 - Nx targets: `dev`, `build`, `typecheck` (`go vet`), `test`, so `ci.yml` needs no project-specific edits.
 - CI needs Go: add `actions/setup-go` (pinned by digest) to `.github/actions/workspace-setup`.
 - 90% line coverage, enforced by the `test` target.
