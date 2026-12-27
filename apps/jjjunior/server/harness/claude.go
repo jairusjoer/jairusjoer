@@ -48,6 +48,7 @@ type claudeBlock struct {
 	Name    string          `json:"name"`
 	Input   map[string]any  `json:"input"`
 	Content json.RawMessage `json:"content"`
+	IsError bool            `json:"is_error"`
 }
 
 // Run implements Harness.
@@ -109,7 +110,11 @@ func (Claude) Run(ctx context.Context, req Request, events chan<- Event) (Result
 			case "tool_result":
 				var text string
 				if json.Unmarshal(b.Content, &text) == nil {
-					events <- Event{Kind: "result", Text: brief(text)}
+					kind := "result"
+					if b.IsError {
+						kind = "error"
+					}
+					events <- Event{Kind: kind, Text: brief(text)}
 				}
 			}
 		}

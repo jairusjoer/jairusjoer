@@ -292,7 +292,7 @@ func format(kind, text string) []string {
 				line = toolStyle.Render("▸ " + line)
 			}
 		case "result":
-			line = dimStyle.Render("  " + line)
+			line = okStyle.Render("  " + line)
 		case "error":
 			line = errorStyle.Render(line)
 		}

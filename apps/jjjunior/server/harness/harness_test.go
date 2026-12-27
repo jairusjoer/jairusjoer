@@ -50,6 +50,7 @@ func TestClaude(t *testing.T) {
 		`{"type":"system"}`,
 		`{"type":"assistant","message":{"content":[{"type":"text","text":"hi"},{"type":"tool_use","name":"Bash","input":{"command":"ls"}},{"type":"tool_use","name":"Other","input":{}}]}}`,
 		`{"type":"user","message":{"content":[{"type":"tool_result","content":"a\nb\nc\nd\ne\nf"}]}}`,
+		`{"type":"user","message":{"content":[{"type":"tool_result","content":"denied","is_error":true}]}}`,
 		`{"type":"assistant","message":{"id":"a","usage":{"input_tokens":1,"cache_creation_input_tokens":2,"cache_read_input_tokens":99,"output_tokens":3}}}`,
 		`{"type":"assistant","message":{"id":"a","usage":{"input_tokens":1,"cache_creation_input_tokens":2,"output_tokens":3}}}`,
 		`{"type":"assistant","message":{"id":"b","usage":{"output_tokens":4}}}`,
@@ -60,7 +61,7 @@ func TestClaude(t *testing.T) {
 		t.Fatal(result, err)
 	}
 	want := []Event{{Kind: "text", Text: "hi"}, {Kind: "tool", Text: "Bash ls"}, {Kind: "tool", Text: "Other"}, {Kind: "result", Text: "a\nb\nc\nd\ne\n…"},
-		{Kind: "tokens", Tokens: 6}, {Kind: "tokens", Tokens: 10}, {Kind: "tokens", Tokens: 23}}
+		{Kind: "error", Text: "denied"}, {Kind: "tokens", Tokens: 6}, {Kind: "tokens", Tokens: 10}, {Kind: "tokens", Tokens: 23}}
 	if !slices.Equal(events, want) {
 		t.Fatalf("%+v", events)
 	}

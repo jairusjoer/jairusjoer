@@ -16,6 +16,7 @@ var (
 	bold       = lipgloss.NewStyle().Bold(true)
 	dimStyle   = lipgloss.NewStyle().Faint(true)
 	toolStyle  = lipgloss.NewStyle().Foreground(lipgloss.Cyan)
+	okStyle    = lipgloss.NewStyle().Foreground(lipgloss.Green)
 	errorStyle = lipgloss.NewStyle().Foreground(lipgloss.Red)
 	brandStyle = bold.Foreground(lipgloss.Green)
 	warnStyle  = bold.Foreground(lipgloss.Yellow)
