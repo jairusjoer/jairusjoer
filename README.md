@@ -18,6 +18,7 @@ An Nx monorepo managed with pnpm. Apps live in `apps/`:
 
 - `jairusjoer.com`: Personal website (Astro, React, Tailwind; Playwright a11y suite)
 - `design-system-primer`: Design system playground (Astro, React, StyleX)
+- `jjjunior`: Runs coding agents on issues (Node, Effect)
 
 ```sh
 pnpm install                    # install workspace dependencies
