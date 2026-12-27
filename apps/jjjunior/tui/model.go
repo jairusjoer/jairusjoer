@@ -94,6 +94,10 @@ func newModel(c *client) *model {
 		help:   help.New(),
 		now:    time.Now,
 	}
+	m.help.Styles.ShortKey = dimStyle
+	m.help.Styles.ShortDesc = dimStyle
+	m.help.Styles.ShortSeparator = dimStyle
+	m.help.Styles.Ellipsis = dimStyle
 	m.reset()
 	return m
 }
