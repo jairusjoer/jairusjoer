@@ -81,7 +81,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	}
 	l := loop.New(store.Get, ask, harnesses, &git.Git{Root: dir}, func(e protocol.Event) {
 		hub.Publish(e)
-		print(out, e)
+		logEvent(out, e)
 	})
 	server := &http.Server{
 		Handler:           api.Handler(store, l, hub),
@@ -145,8 +145,8 @@ func listen(dir string) (net.Listener, func(), error) {
 	return listener, unlock, nil
 }
 
-// print writes what happens to the server's own output, without agent output.
-func print(out io.Writer, e protocol.Event) {
+// logEvent writes what happens to the server's own output, without agent output.
+func logEvent(out io.Writer, e protocol.Event) {
 	switch {
 	case e.Type == protocol.Step && e.Status == protocol.Running && e.Tokens > 0:
 		// Only a new token count.

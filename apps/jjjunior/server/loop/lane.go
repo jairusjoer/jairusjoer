@@ -16,7 +16,6 @@ const (
 	ToDo   Lane = "to do"
 	Rework Lane = "rework"
 	Review Lane = "review"
-	Done   Lane = "done"
 )
 
 // Action is what the server does about it.
@@ -24,15 +23,13 @@ type Action string
 
 // The actions.
 const (
-	Implement      Action = "implement"
-	Verify         Action = "verify" // wait for CI, then review
-	Wait           Action = "wait"   // for the human
-	RemoveWorktree Action = "remove-worktree"
+	Implement Action = "implement"
+	Verify    Action = "verify" // wait for CI, then review
+	Wait      Action = "wait"   // for the human
 )
 
-// Facts is everything observable about an issue.
+// Facts is everything observable about an open issue.
 type Facts struct {
-	Closed   bool
 	Change   *tracker.Change // nil if there is none
 	Comments []tracker.Comment
 }
@@ -77,8 +74,6 @@ func Infer(facts Facts) Decision {
 	}
 
 	switch {
-	case facts.Closed:
-		d.Lane, d.Action = Done, RemoveWorktree
 	case feedback:
 		d.Lane, d.Action = Rework, Implement
 	case last != nil && (last.State == Approved || last.State == NeedsHuman):

@@ -25,37 +25,6 @@ type Agent struct {
 	Dir     string // empty directory the agent runs in
 }
 
-// The shapes of the answers. Every one has an error, empty on success.
-const (
-	pollSchema = `{"type":"object","additionalProperties":false,"required":["user","issues","watched","error"],"properties":{
-"user":{"type":"string"},
-"issues":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["repo","number","title","url","closed","assignees","labels","comments"],"properties":{
-	"repo":{"type":"string"},"number":{"type":"integer"},"title":{"type":"string"},"url":{"type":"string"},"closed":{"type":"boolean"},
-	"assignees":{"type":"array","items":{"type":"string"}},"labels":{"type":"array","items":{"type":"string"}},
-	"change":{"type":"object","additionalProperties":false,"required":["number","url","head"],"properties":{"number":{"type":"integer"},"url":{"type":"string"},"head":{"type":"string"}}},
-	"comments":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["own","createdAt","body"],"properties":{"own":{"type":"boolean"},"createdAt":{"type":"string"},"body":{"type":"string"}}}}}}},
-"watched":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["repo","number","closed","assignees","labels"],"properties":{
-	"repo":{"type":"string"},"number":{"type":"integer"},"closed":{"type":"boolean"},
-	"assignees":{"type":"array","items":{"type":"string"}},"labels":{"type":"array","items":{"type":"string"}}}}},
-"error":{"type":"string"}}}`
-
-	lookSchema = `{"type":"object","additionalProperties":false,"required":["title","body","cloneUrl","defaultBranch","mergedHead","comments","error"],"properties":{
-"title":{"type":"string"},"body":{"type":"string"},"cloneUrl":{"type":"string"},"defaultBranch":{"type":"string"},"mergedHead":{"type":"string"},
-"change":{"type":"object","additionalProperties":false,"required":["number","url","head"],"properties":{"number":{"type":"integer"},"url":{"type":"string"},"head":{"type":"string"}}},
-"comments":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["author","own","createdAt","body","where"],"properties":{
-	"author":{"type":"string"},"own":{"type":"boolean"},"createdAt":{"type":"string"},"body":{"type":"string"},"where":{"type":"string"}}}},
-"error":{"type":"string"}}}`
-
-	openSchema = `{"type":"object","additionalProperties":false,"required":["error"],"properties":{
-"change":{"type":"object","additionalProperties":false,"required":["number","url","head"],"properties":{"number":{"type":"integer"},"url":{"type":"string"},"head":{"type":"string"}}},
-"error":{"type":"string"}}}`
-
-	ciSchema = `{"type":"object","additionalProperties":false,"required":["state","logs","error"],"properties":{
-"state":{"type":"string","enum":["none","running","passed","failed","blocked"]},"logs":{"type":"string"},"error":{"type":"string"}}}`
-
-	doneSchema = `{"type":"object","additionalProperties":false,"required":["error"],"properties":{"error":{"type":"string"}}}`
-)
-
 // reply is the part every answer has.
 type reply struct{ Error string }
 

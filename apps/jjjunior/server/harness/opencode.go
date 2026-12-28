@@ -13,9 +13,6 @@ import (
 // OpenCode is `opencode run`.
 type OpenCode struct{}
 
-// Name is the config value selecting this harness.
-func (OpenCode) Name() string { return "opencode" }
-
 // Available reports whether the CLI is installed.
 func (OpenCode) Available() error { return available("opencode") }
 

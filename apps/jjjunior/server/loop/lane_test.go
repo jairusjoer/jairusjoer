@@ -38,7 +38,6 @@ func TestInfer(t *testing.T) {
 		action Action
 		round  int
 	}{
-		"closed":                           {Facts{Closed: true, Change: change, Comments: thread(Marker{State: Approved, SHA: "abc", Round: 1}, "thanks")}, Done, RemoveWorktree, 0},
 		"new issue":                        {Facts{}, ToDo, Implement, 0},
 		"discussion before the first run":  {Facts{Comments: thread("context")}, ToDo, Implement, 0},
 		"change without a review":          {Facts{Change: change}, Review, Verify, 0},

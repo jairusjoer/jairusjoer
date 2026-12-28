@@ -16,11 +16,21 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
+// nameOf is the key a harness is listed under, which is also its binary.
+func nameOf(h Harness) string {
+	for name, listed := range All() {
+		if listed == h {
+			return name
+		}
+	}
+	return ""
+}
+
 // run puts a shell script in place of the CLI and runs the harness.
 func run(t *testing.T, h Harness, script string, req Request) (string, []Event, error) {
 	t.Helper()
 	dir := t.TempDir()
-	testenv.Install(t, dir, h.Name(), script)
+	testenv.Install(t, dir, nameOf(h), script)
 	if err := h.Available(); err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +158,7 @@ func TestTracker(t *testing.T) {
 func TestDefined(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	for name, h := range All() {
-		if h.Name() != name || h.Available() == nil {
+		if h.Available() == nil {
 			t.Error(name)
 		}
 	}

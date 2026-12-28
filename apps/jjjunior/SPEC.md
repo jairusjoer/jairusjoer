@@ -1,14 +1,12 @@
-# jjjunior rewrite: specification
+# jjjunior: specification
 
-Source of truth for the rewrite. It expands [requirements.md](requirements.md) with behaviour carried over from the TypeScript implementation.
+How jjjunior behaves and why. It expands [requirements.md](requirements.md).
 
-Tags: `[R]` stated in the requirements, `[C]` carried over from the current code, `[P]` proposed here and not yet confirmed. Open questions are in [section 12](#12-open-questions).
+Tags: `[R]` stated in the requirements, `[C]` carried over from the earlier TypeScript implementation, `[P]` proposed here and not yet confirmed. Open questions are in [section 12](#12-open-questions).
 
 ## 1. Purpose
 
 jjjunior runs coding agents on issues from GitLab or GitHub. An agent implements, CI verifies, a second agent reviews adversarially, and a human has the final say.
-
-The rewrite is a clean break: no compatibility with the old `.env`, `stats.jsonl`, worktree names or code.
 
 ## 2. Goals and non-goals
 
@@ -42,21 +40,20 @@ apps/jjjunior/
     main.go        flags, wiring, shutdown
     api/           HTTP handlers, event stream
     config/        load, save, validate
-    loop/          poll, lane inference, run (implement, CI, review)
+    loop/          poll, lane inference, run (implement, CI, review), comments
       prompts/     implementer.md, reviewer.md (embedded)
-    tracker/       tracker.go, agent.go, prompt.md (embedded)
+    tracker/       interface, its agent implementation, answer schemas, prompt.md (embedded)
     harness/       harness.go, claude.go, opencode.go
-    git/           clones and worktrees
+    git/           clones, worktrees, sanitising what agents may have changed
     proc/          runs external programs
   tui/             main.go, client.go, model.go, view.go, form.go
   protocol/        JSON types shared by server and TUI
+  mock/            made-up runs for developing the TUI
   go.mod           one module, two binaries
   package.json     name, version and Nx targets only
 ```
 
 Lane inference is a pure function from issue and PR/MR facts to a lane, so it is tested as a table with no fakes.
-
-`src/`, `tests/`, `prompts/`, `tsconfig.json`, `.env.example` and the npm dependencies are removed.
 
 ## 4. Architecture
 
@@ -78,11 +75,10 @@ An issue is handled only if it is open, assigned to `assignee` and carries `trig
 
 ### 5.2 Inferring the lane `[R]`
 
-The lane is derived by jjjunior on every poll from observable facts, not from work item statuses. Proposed derivation `[P]`, first match wins:
+The lane is derived by jjjunior on every poll from observable facts, not from work item statuses. A closed issue is no longer eligible; its worktree is removed. For the others `[P]`, first match wins:
 
 | Facts                                               | Lane   | Action              |
 | --------------------------------------------------- | ------ | ------------------- |
-| Issue closed                                        | done   | remove worktree     |
 | Human feedback newer than the last jjjunior marker  | rework | run implementer     |
 | Last marker is `approved` or `needs-human`          | review | wait for the human  |
 | PR/MR has commits newer than the last review marker | review | wait for CI, review |
@@ -138,11 +134,10 @@ Calls run in an empty directory, so the CLI or MCP server has to be set up for t
 
 ## 7. Harnesses `[R]`
 
-One Go interface and a list of defined harnesses (`claude`, `opencode`).
+One Go interface and a map of defined harnesses (`claude`, `opencode`).
 
 ```go
 type Harness interface {
-    Name() string
     Available() error // binary found on PATH
     Run(ctx context.Context, req Request, events chan<- Event) (Result, error)
 }
@@ -158,15 +153,15 @@ type Harness interface {
 
 A gitignored `config.json` in the project root, read from the server's working directory and overridable with `--config`. `[P]` (JSON needs no dependency.) Clients read and save it through the API; the server writes it atomically and applies changes without a restart.
 
-| Key            | Default                        | Source                                       |
-| -------------- | ------------------------------ | -------------------------------------------- |
-| `assignee`     | signed-in user                 | `[R]`, default `[P]`                         |
-| `triggerLabel` | `claude` → proposed `jjjunior` | `[R]`, rename `[P]`                          |
-| `maxRounds`    | `3`                            | `[R]`                                        |
-| `parallel`     | `2`                            | `[R]`                                        |
-| `timeout`      | `60m`                          | `[R]` one value for every wait: agent and CI |
-| `harness`      | none                           | required to run `[R]`                        |
-| `scope`        | none                           | GitLab group, or GitHub owner or repo `[P]`  |
+| Key            | Default        | Source                                       |
+| -------------- | -------------- | -------------------------------------------- |
+| `assignee`     | signed-in user | `[R]`, default `[P]`                         |
+| `triggerLabel` | `jjjunior`     | `[R]`, rename `[P]`                          |
+| `maxRounds`    | `3`            | `[R]`                                        |
+| `parallel`     | `2`            | `[R]`                                        |
+| `timeout`      | `60m`          | `[R]` one value for every wait: agent and CI |
+| `harness`      | none           | required to run `[R]`                        |
+| `scope`        | none           | GitLab group, or GitHub owner or repo `[P]`  |
 
 Fixed, not configurable: 15 min poll interval, since every poll is an agent call, prompts, permission mode `auto` (Claude). `[P]`
 
@@ -189,15 +184,9 @@ Events follow the draft TUI: `step {id, issue, title, status, tokens}` and `outp
 
 ## 10. TUI
 
-Start from branch `draft/jjjunior-terminal-ui` (`apps/jjjunior/tui/`): step list grouped by issue on the left, output of the selected step on the right, follow mode, mouse and keyboard. `[R]`
+Step list grouped by issue on the left, output of the selected step on the right, follow mode, mouse and keyboard. `[R]`
 
-The draft is a starting point, not a constraint: keep one model, one view and one API client, with two screens (runs and config). Keys are shown in the footer. `[P]`
-
-Changes `[P]`:
-
-- Connect to the API instead of spawning the orchestrator; quitting the TUI leaves runs going.
-- Add a config screen to view and save settings, and show server warnings.
-- Fix the known gap: panes do not follow window resizes inside the Nx TUI.
+One model, one view and one API client, with two screens (runs and config). Keys are shown in the footer. It talks to the server over the API, so quitting it leaves runs going. It shows server warnings and follows window resizes, also inside the Nx TUI. `[P]`
 
 ## 11. Development and quality
 
@@ -207,12 +196,10 @@ Dependencies:
 - **The agents need** a CLI (`glab`, `gh`) or MCP server for the service, whatever the repository needs to test and lint, and `playwright-cli` for front-end work.
 - **Development needs** Go, the Charm libraries, Node, pnpm and Nx, and a Unix shell (`sh`) for the tests.
 
-- `pnpm nx run jjjunior:preview` starts the server and the TUI together, and stops both when the TUI quits; `jjjunior:dev` runs the TUI on made-up runs. `[R]` The TUI must work under Nx's piped stdio (the draft opens the TTY itself).
+- `pnpm nx run jjjunior:preview` starts the server and the TUI together, and stops both when the TUI quits; `jjjunior:dev` runs the TUI on made-up runs. `[R]` The TUI must work under Nx's piped stdio, so it opens the TTY itself.
 - Nx targets: `dev`, `build`, `typecheck` (`go vet`), `test`, so `ci.yml` needs no project-specific edits.
-- CI needs Go: add `actions/setup-go` (pinned by digest) to `.github/actions/workspace-setup`.
 - 90% line coverage, enforced by the `test` target.
 - Tests use fake tracker and harness implementations; no network or real agents.
-- Rewrite `README.md` for the new behaviour.
 
 Done when, for both providers and both harnesses:
 
@@ -221,8 +208,6 @@ Done when, for both providers and both harnesses:
 3. A human comment on an approved PR/MR starts rework.
 4. Restarting the server mid-run neither duplicates PRs/MRs or comments nor loses the round count.
 5. A missing harness produces a warning in the TUI, and it can be fixed from there.
-
-Suggested build order: core types and lane inference with fakes; the tracker and Claude end to end; API; TUI; OpenCode.
 
 ## 12. Open questions
 

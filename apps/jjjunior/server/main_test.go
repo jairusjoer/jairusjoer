@@ -104,10 +104,10 @@ func TestRunFails(t *testing.T) {
 
 func TestPrint(t *testing.T) {
 	out := &buffer{}
-	print(out, protocol.Event{Type: protocol.Step, Issue: "g/p#1", Title: "review", Status: "done"})
-	print(out, protocol.Event{Type: protocol.Step, Status: protocol.Running, Tokens: 5})
-	print(out, protocol.Event{Type: protocol.Output, Text: "server says"})
-	print(out, protocol.Event{Type: protocol.Output, Step: "s", Text: "agent says"})
+	logEvent(out, protocol.Event{Type: protocol.Step, Issue: "g/p#1", Title: "review", Status: "done"})
+	logEvent(out, protocol.Event{Type: protocol.Step, Status: protocol.Running, Tokens: 5})
+	logEvent(out, protocol.Event{Type: protocol.Output, Text: "server says"})
+	logEvent(out, protocol.Event{Type: protocol.Output, Step: "s", Text: "agent says"})
 	if out.String() != "g/p#1 review: done\nserver says\n" {
 		t.Fatal(out)
 	}

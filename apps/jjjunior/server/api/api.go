@@ -1,3 +1,4 @@
+// Package api serves the server's state to clients over HTTP.
 package api
 
 import (
@@ -34,7 +35,7 @@ func Handler(store *config.Store, l *loop.Loop, hub *Hub) http.Handler {
 			http.Error(w, err.Error(), status)
 			return
 		}
-		l.Reset()
+		l.Wake()
 		reply(w, store.Get())
 	})
 	mux.HandleFunc("POST /issues/{id}/abort", func(w http.ResponseWriter, r *http.Request) {

@@ -5,10 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
-	"regexp"
-	"strings"
 	"time"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/protocol"
@@ -35,14 +31,9 @@ type job struct {
 	unposted string // a comment that could not be written
 }
 
-func (j *job) timeout() time.Duration {
-	d, _ := time.ParseDuration(j.config.Timeout) // validated when saved
-	return d
-}
-
 // look reads the issue in full. With a column, it also moves its card.
 func (j *job) look(ctx context.Context, column string) (tracker.Details, error) {
-	limited, cancel := tracker.Within(ctx, j.timeout())
+	limited, cancel := tracker.Within(ctx, timeout(j.config))
 	defer cancel()
 	d, err := j.tracker.Look(limited, j.issue, column)
 	if err == nil {
@@ -138,7 +129,7 @@ func (j *job) run(ctx context.Context) error {
 
 // prepare sets up the worktree, which may have to clone first.
 func (j *job) prepare(ctx context.Context, ref git.Ref) (err error) {
-	limited, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("the repository was not ready within %s", j.config.Timeout))
+	limited, cancel := context.WithTimeoutCause(ctx, timeout(j.config), fmt.Errorf("the repository was not ready within %s", j.config.Timeout))
 	defer cancel()
 	j.tree, err = j.loop.Git.Prepare(limited, ref, j.repo.CloneURL, j.repo.DefaultBranch)
 	return err
@@ -212,7 +203,7 @@ func (j *job) publish(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if j.change == nil {
-		limited, cancel := tracker.Within(ctx, j.timeout())
+		limited, cancel := tracker.Within(ctx, timeout(j.config))
 		defer cancel()
 		change, err := j.tracker.Open(limited, j.issue, j.tree.Branch, j.repo.DefaultBranch)
 		if err != nil {
@@ -240,7 +231,7 @@ func (j *job) waitForCI(ctx context.Context, sha string) (ci tracker.CI, err err
 	}()
 
 	// A new name: the step is ended by the run's context, which only an abort cancels.
-	limited, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("CI did not finish within %s", j.config.Timeout))
+	limited, cancel := context.WithTimeoutCause(ctx, timeout(j.config), fmt.Errorf("CI did not finish within %s", j.config.Timeout))
 	defer cancel()
 	errorsInARow := 0
 	for {
@@ -294,14 +285,11 @@ func (j *job) review(ctx context.Context, sha, summary string) (review, error) {
 	return verdict, err
 }
 
-// result is what an agent answers with.
-type result interface{ valid() error }
-
 // agent runs the harness as one step and decodes its answer into out.
 func (j *job) agent(ctx context.Context, title string, req harness.Request, out result) (err error) {
 	s := j.step(title)
 	defer func() { s.end(ctx, err) }()
-	limited, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("the agent did not finish within %s", j.config.Timeout))
+	limited, cancel := context.WithTimeoutCause(ctx, timeout(j.config), fmt.Errorf("the agent did not finish within %s", j.config.Timeout))
 	defer cancel()
 
 	events := make(chan harness.Event)
@@ -333,134 +321,4 @@ func (j *job) agent(ctx context.Context, title string, req harness.Request, out 
 		return fmt.Errorf("the agent's result is not valid: %w", err)
 	}
 	return nil
-}
-
-type step struct {
-	loop  *Loop
-	event protocol.Event
-}
-
-func (j *job) step(title string) step {
-	j.loop.mu.Lock()
-	j.loop.steps++
-	n := j.loop.steps
-	j.loop.mu.Unlock()
-	id := j.issue.ID()
-	s := step{j.loop, protocol.Event{
-		Type: protocol.Step, ID: fmt.Sprintf("%s/%d", id, n), Issue: id, Title: title, Status: protocol.Running,
-		Started: time.Now().UnixMilli(),
-	}}
-	j.loop.Emit(s.event)
-	return s
-}
-
-func (s step) output(kind, text string) {
-	s.loop.Emit(protocol.Event{Type: protocol.Output, Step: s.event.ID, Kind: kind, Text: text})
-}
-
-func (s step) end(ctx context.Context, err error) {
-	s.event.Status, s.event.Ended = protocol.Done, time.Now().UnixMilli()
-	if err != nil {
-		s.output("error", err.Error())
-		s.event.Status = protocol.Failed
-		if ctx.Err() != nil {
-			s.event.Status = protocol.Aborted
-		}
-	}
-	s.loop.Emit(s.event)
-}
-
-const maxComment = 60_000 // GitHub refuses more than 65536 characters
-
-var (
-	quickAction = regexp.MustCompile(`(?m)^([ \t]*)/`)
-	mention     = regexp.MustCompile(`(^|[^\w@/])@(\w)`) // not in an address or a link
-	// Fenced blocks and code spans, which notify nobody.
-	code = regexp.MustCompile("(?ms)^[ \t]*```.*?^[ \t]*```[ \t]*$|`[^`\n]+`")
-)
-
-// defuseMentions keeps a name such as @types/node from notifying anybody. Code
-// is left as it is, so that it can still be copied.
-func defuseMentions(body string) string {
-	escape := func(text string) string {
-		return mention.ReplaceAllString(text, "${1}@"+string(rune(0x200b))+"${2}")
-	}
-	var b strings.Builder
-	end := 0
-	for _, span := range code.FindAllStringIndex(body, -1) {
-		b.WriteString(escape(body[end:span[0]]))
-		b.WriteString(body[span[0]:span[1]])
-		end = span[1]
-	}
-	return b.String() + escape(body[end:])
-}
-
-// post comments on the issue, ending with the marker.
-func (j *job) post(ctx context.Context, state State, sha string, round int, body string) error {
-	if home, err := os.UserHomeDir(); err == nil && home != "/" {
-		body = strings.ReplaceAll(body, home, "~")
-		body = strings.ReplaceAll(body, filepath.ToSlash(home), "~") // as git writes it on Windows
-	}
-	if len(body) > maxComment {
-		body = strings.ToValidUTF8(body[:maxComment], "") + "\n\n…"
-	}
-	// GitLab runs lines starting with a slash as commands, on the author's
-	// behalf. A zero-width space stops that.
-	// It drops carriage returns before looking.
-	body = strings.ReplaceAll(body, "\r", "")
-	body = quickAction.ReplaceAllString(body, "${1}"+string(rune(0x200b))+"/")
-	// The same keeps a name such as @types/node from notifying anybody.
-	body = defuseMentions(body)
-	marker := Marker{State: state, SHA: sha, Round: round, Seen: j.seen}
-	body += "\n\n" + marker.String()
-	column := ""
-	if state != ChangesRequested {
-		column = tracker.InReview
-	}
-	limited, cancel := tracker.Within(ctx, j.timeout())
-	defer cancel()
-	if err := j.tracker.Comment(limited, j.issue, body, column); err != nil {
-		j.unposted = body
-		return fmt.Errorf("comment: %w", err)
-	}
-	j.loop.remember(j.issue.ID(), marker)
-	j.loop.log("%s: %s", j.issue.ID(), state)
-	return nil
-}
-
-// recording bounds writing down how a failed or aborted run ended.
-const recording = 5 * time.Minute
-
-// finish records how a run ended if it did not end with a verdict. It reports
-// false if a comment is still to be written, which is then in unposted.
-func (j *job) finish(ctx context.Context, err error) bool {
-	if err == nil {
-		return true
-	}
-	cause := context.Cause(ctx)
-	// An ineligible issue is no longer jjjunior's, and a stopped server resumes.
-	if errors.Is(cause, errIneligible) || errors.Is(cause, errShutdown) {
-		return true
-	}
-	j.loop.logError("%s: %v", j.issue.ID(), err)
-	// An abort replaces the verdict, which would otherwise start the next run.
-	if j.unposted != "" && !errors.Is(cause, errAbort) {
-		return false // a verdict that only needs writing
-	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recording)
-	defer cancel()
-	message := "⚠️ The run failed:\n\n```\n" + err.Error() + "\n```\n\n_Comment to retry._"
-	if errors.Is(cause, errAbort) {
-		message = "⏹️ The run was aborted.\n\n_Comment to resume._"
-		// What was said during the run is part of why it was aborted, so it
-		// must not start the next one.
-		if details, err := j.look(ctx, ""); err == nil {
-			j.seen = Infer(Facts{Comments: details.Comments}).Seen
-		}
-	}
-	if postErr := j.post(ctx, NeedsHuman, "", j.decision.Round, message); postErr != nil {
-		j.loop.logError("%s: %v", j.issue.ID(), postErr)
-		return false
-	}
-	return true
 }

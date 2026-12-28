@@ -605,7 +605,7 @@ func TestParallel(t *testing.T) {
 	w.fake.mu.Unlock()
 	w.set(func(c *protocol.Config) { c.Parallel = 1 })
 	w.loop.poll(context.Background())
-	if _, running := w.loop.job("g/p#2"); running || len(w.loop.Issues()) != 2 {
+	if w.loop.isRunning("g/p#2") || len(w.loop.Issues()) != 2 {
 		t.Fatal("limit ignored, or an ineligible issue listed")
 	}
 	w.loop.Abort("g/p#1")

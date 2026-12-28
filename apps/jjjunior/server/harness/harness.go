@@ -42,14 +42,13 @@ type Result = json.RawMessage
 
 // Harness is implemented once per coding agent.
 type Harness interface {
-	Name() string
 	Available() error // binary found on PATH
 	// Run runs one agent to completion. Cancelling ctx kills its process
 	// group. Events are sent while it runs; the channel is not closed.
 	Run(ctx context.Context, req Request, events chan<- Event) (Result, error)
 }
 
-// All lists the defined harnesses.
+// All lists the defined harnesses by the config value selecting each.
 func All() map[string]Harness {
 	return map[string]Harness{"claude": Claude{}, "opencode": OpenCode{}}
 }

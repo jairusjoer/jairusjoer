@@ -1,4 +1,3 @@
-// Package api serves the server's state to clients over HTTP.
 package api
 
 import (
