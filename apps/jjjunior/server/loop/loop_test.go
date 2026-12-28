@@ -435,18 +435,18 @@ func TestFailures(t *testing.T) {
 		"change":         {func(w *world) { w.fake.fail["Open"] = errors.New("no change") }, "no change"},
 		"CI unavailable": {func(w *world) { w.fake.fail["CI"] = errors.New("ci down") }, "ci down"},
 		"CI never ends": {func(w *world) {
-			w.set(func(c *protocol.Config) { c.Timeout = "300ms" })
+			w.set(func(c *protocol.Config) { c.Timeout = "5s" })
 			for range 10000 {
 				w.fake.ci = append(w.fake.ci, tracker.CI{State: tracker.CIRunning})
 			}
-		}, "CI did not finish within 300ms"},
+		}, "CI did not finish within 5s"},
 		"agent never ends": {func(w *world) {
-			w.set(func(c *protocol.Config) { c.Timeout = "300ms" })
+			w.set(func(c *protocol.Config) { c.Timeout = "5s" })
 			w.agent.implement = func(ctx context.Context, _ string) (string, error) {
 				<-ctx.Done()
 				return "", context.Cause(ctx)
 			}
-		}, "did not finish within 300ms"},
+		}, "did not finish within 5s"},
 	}
 	for name, test := range tests {
 		t.Run(name, func(t *testing.T) {
