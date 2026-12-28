@@ -25,45 +25,35 @@ type Agent struct {
 	Dir     string // empty directory the agent runs in
 }
 
-// object is a JSON schema of an object with the given properties, all required
-// except those whose name starts with "?".
-func object(properties ...string) string {
-	var fields, required []string
-	for i := 0; i < len(properties); i += 2 {
-		name, optional := strings.CutPrefix(properties[i], "?")
-		fields = append(fields, fmt.Sprintf("%q:%s", name, properties[i+1]))
-		if !optional {
-			required = append(required, fmt.Sprintf("%q", name))
-		}
-	}
-	return fmt.Sprintf(`{"type":"object","properties":{%s},"required":[%s],"additionalProperties":false}`,
-		strings.Join(fields, ","), strings.Join(required, ","))
-}
-
-func array(items string) string { return `{"type":"array","items":` + items + "}" }
-
+// The shapes of the answers. Every one has an error, empty on success.
 const (
-	str     = `{"type":"string"}`
-	integer = `{"type":"integer"}`
-	boolean = `{"type":"boolean"}`
-)
+	pollSchema = `{"type":"object","additionalProperties":false,"required":["user","issues","watched","error"],"properties":{
+"user":{"type":"string"},
+"issues":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["repo","number","title","url","closed","assignees","labels","comments"],"properties":{
+	"repo":{"type":"string"},"number":{"type":"integer"},"title":{"type":"string"},"url":{"type":"string"},"closed":{"type":"boolean"},
+	"assignees":{"type":"array","items":{"type":"string"}},"labels":{"type":"array","items":{"type":"string"}},
+	"change":{"type":"object","additionalProperties":false,"required":["number","url","head"],"properties":{"number":{"type":"integer"},"url":{"type":"string"},"head":{"type":"string"}}},
+	"comments":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["own","createdAt","body"],"properties":{"own":{"type":"boolean"},"createdAt":{"type":"string"},"body":{"type":"string"}}}}}}},
+"watched":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["repo","number","closed","assignees","labels"],"properties":{
+	"repo":{"type":"string"},"number":{"type":"integer"},"closed":{"type":"boolean"},
+	"assignees":{"type":"array","items":{"type":"string"}},"labels":{"type":"array","items":{"type":"string"}}}}},
+"error":{"type":"string"}}}`
 
-var (
-	strs         = array(str)
-	changeSchema = object("number", integer, "url", str, "head", str)
+	lookSchema = `{"type":"object","additionalProperties":false,"required":["title","body","cloneUrl","defaultBranch","mergedHead","comments","error"],"properties":{
+"title":{"type":"string"},"body":{"type":"string"},"cloneUrl":{"type":"string"},"defaultBranch":{"type":"string"},"mergedHead":{"type":"string"},
+"change":{"type":"object","additionalProperties":false,"required":["number","url","head"],"properties":{"number":{"type":"integer"},"url":{"type":"string"},"head":{"type":"string"}}},
+"comments":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["author","own","createdAt","body","where"],"properties":{
+	"author":{"type":"string"},"own":{"type":"boolean"},"createdAt":{"type":"string"},"body":{"type":"string"},"where":{"type":"string"}}}},
+"error":{"type":"string"}}}`
 
-	pollSchema = object("user", str, "issues", array(object(
-		"repo", str, "number", integer, "title", str, "url", str, "closed", boolean, "assignees", strs, "labels", strs,
-		"?change", changeSchema,
-		"comments", array(object("own", boolean, "createdAt", str, "body", str)),
-	)), "watched", array(object("repo", str, "number", integer, "closed", boolean, "assignees", strs, "labels", strs)), "error", str)
+	openSchema = `{"type":"object","additionalProperties":false,"required":["error"],"properties":{
+"change":{"type":"object","additionalProperties":false,"required":["number","url","head"],"properties":{"number":{"type":"integer"},"url":{"type":"string"},"head":{"type":"string"}}},
+"error":{"type":"string"}}}`
 
-	lookSchema = object("title", str, "body", str, "cloneUrl", str, "defaultBranch", str, "?change", changeSchema,
-		"mergedHead", str, "comments", array(object("author", str, "own", boolean, "createdAt", str, "body", str, "where", str)), "error", str)
+	ciSchema = `{"type":"object","additionalProperties":false,"required":["state","logs","error"],"properties":{
+"state":{"type":"string","enum":["none","running","passed","failed","blocked"]},"logs":{"type":"string"},"error":{"type":"string"}}}`
 
-	openSchema = object("?change", changeSchema, "error", str)
-	ciSchema   = object("state", `{"type":"string","enum":["none","running","passed","failed","blocked"]}`, "logs", str, "error", str)
-	doneSchema = object("error", str)
+	doneSchema = `{"type":"object","additionalProperties":false,"required":["error"],"properties":{"error":{"type":"string"}}}`
 )
 
 // reply is the part every answer has.
@@ -84,7 +74,7 @@ func (a Agent) ask(ctx context.Context, task, schema string, out interface{ fail
 		}
 	}()
 	answer, err := a.Harness.Run(ctx, harness.Request{
-		Dir: a.Dir, SystemPrompt: systemPrompt, Prompt: task, Schema: json.RawMessage(schema), Tracker: true,
+		Dir: a.Dir, SystemPrompt: systemPrompt, Prompt: task, Schema: json.RawMessage(schema), Role: harness.Tracker,
 	}, events)
 	close(events)
 	<-drained
@@ -150,28 +140,14 @@ func (a Agent) Poll(ctx context.Context, q Query) (Snapshot, error) {
 		return Snapshot{}, errors.New("the agent did not say who is signed in")
 	}
 	for _, found := range out.Issues {
-		if found.Issue.Repo == "" || found.Issue.Number < 1 {
-			return Snapshot{}, fmt.Errorf("the agent's answer holds an invalid issue: %q", found.Issue.ID())
+		if found.Repo == "" || found.Number < 1 {
+			return Snapshot{}, fmt.Errorf("the agent's answer holds an invalid issue: %q", found.ID())
 		}
 		if err := check(found.Change); err != nil {
 			return Snapshot{}, err
 		}
 	}
 	return out.Snapshot, nil
-}
-
-// UnmarshalJSON reads the flat form the agent answers with.
-func (f *Found) UnmarshalJSON(data []byte) error {
-	var fields struct {
-		Change   *Change
-		Comments []Comment
-	}
-	if err := json.Unmarshal(data, &f.Issue); err != nil {
-		return err
-	}
-	err := json.Unmarshal(data, &fields)
-	f.Change, f.Comments = fields.Change, fields.Comments
-	return err
 }
 
 // Look implements Tracker.

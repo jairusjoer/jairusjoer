@@ -75,8 +75,8 @@ func (Claude) Run(ctx context.Context, req Request, events chan<- Event) (Result
 	}
 	// The implementer is unrestricted. These rules limit the other two against
 	// mistakes; they are not a sandbox.
-	switch {
-	case req.ReadOnly:
+	switch req.Role {
+	case Reviewer:
 		// On Windows commands may go through PowerShell instead. The reviewer
 		// must not take settings, hooks or MCP servers from the branch it is
 		// judging.
@@ -84,7 +84,7 @@ func (Claude) Run(ctx context.Context, req Request, events chan<- Event) (Result
 			"Bash(git push *)", "Bash(gh *)", "Bash(glab *)",
 			"PowerShell(git push *)", "PowerShell(gh *)", "PowerShell(glab *)",
 			"--setting-sources", "user", "--strict-mcp-config")
-	case req.Tracker:
+	case Tracker:
 		args = append(args, "--disallowedTools", "Edit", "Write", "NotebookEdit", "Bash(git push *)", "PowerShell(git push *)")
 	}
 

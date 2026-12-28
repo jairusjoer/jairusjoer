@@ -56,11 +56,11 @@ func opencodeConfig(req Request) (string, error) {
 	// The implementer is unrestricted. These rules limit the other two against
 	// mistakes; they are not a sandbox.
 	permissions := []map[string]string{}
-	if req.ReadOnly || req.Tracker {
+	if req.Role != Implementer {
 		// A subagent has its own permissions, without any of these.
 		permissions = append(permissions, deny("edit", "*"), deny("shell", "git push *"), deny("subagent", "*"))
 	}
-	if req.ReadOnly {
+	if req.Role == Reviewer {
 		permissions = append(permissions, deny("shell", "gh *"), deny("shell", "glab *"))
 	}
 	agent := map[string]any{"mode": "primary", "permissions": permissions}
@@ -76,7 +76,7 @@ func (OpenCode) Run(ctx context.Context, req Request, events chan<- Event) (Resu
 		return nil, err
 	}
 	env := []string{"OPENCODE_CONFIG_CONTENT=" + config}
-	if req.ReadOnly {
+	if req.Role == Reviewer {
 		// The reviewer must not take config or plugins from the branch it is
 		// judging.
 		env = append(env, "OPENCODE_DISABLE_PROJECT_CONFIG=1")

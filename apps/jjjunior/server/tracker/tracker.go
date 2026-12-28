@@ -93,7 +93,7 @@ type Query struct {
 // Found is an open issue that matched, with what its lane is inferred from. Of
 // each comment only the last line is filled in, which is where a marker is.
 type Found struct {
-	Issue    Issue
+	Issue
 	Change   *Change // the open change of the issue's branch, or nil
 	Comments []Comment
 }

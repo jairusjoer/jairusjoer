@@ -148,7 +148,7 @@ type Harness interface {
 }
 ```
 
-- `Request`: working directory, system prompt, task prompt, result schema, read-only and tracker flags. No model: each harness uses its own default. `[R]`
+- `Request`: working directory, system prompt, task prompt, result schema and role (implementer, reviewer or tracker). No model: each harness uses its own default. `[R]`
 - `Result`: implementer `{status: done|blocked, summary, question?}`; reviewer `{approved, findings, verification}`. The server validates it. `[C]`
 - Cancelling `ctx` kills the process group. `[C]`
 - The user configures the harness. If its binary is not found, the server warns, lists the defined harnesses it did find, stays up so a client can change the setting, and starts no runs. `[R]`, staying up is `[P]`

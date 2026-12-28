@@ -53,7 +53,7 @@ func TestApproved(t *testing.T) {
 
 	w.fake.issues[0].Closed = true
 	w.tick()
-	refs, err := w.loop.Git.Worktrees(space)
+	refs, err := w.loop.Git.Worktrees()
 	if err != nil || len(refs) != 0 {
 		t.Fatalf("worktrees %v %v\n%s", refs, err, w.output())
 	}
@@ -634,9 +634,9 @@ func TestCleanUpProblems(t *testing.T) {
 	w := newWorld(t)
 	w.tick()
 	w.fake.issues[0].Closed = true
-	dir := filepath.Join(w.loop.Git.Root, "worktrees", space, "g", "p", "issue-1")
+	dir := filepath.Join(w.loop.Git.Root, "worktrees", "g", "p", "issue-1")
 	w.loop.Git = &git.Git{Root: w.loop.Git.Root}
-	if err := os.Remove(filepath.Join(w.loop.Git.Root, "repos", space, "g", "p.config")); err != nil {
+	if err := os.Remove(filepath.Join(w.loop.Git.Root, "repos", "g", "p.config")); err != nil {
 		t.Fatal(err)
 	}
 	w.tick()

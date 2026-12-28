@@ -60,7 +60,7 @@ func TestClaude(t *testing.T) {
 		`{"type":"assistant","message":{"id":"b","usage":{"output_tokens":4}}}`,
 		`{"type":"result","structured_output":{"ok":true},"modelUsage":{"m":{"inputTokens":1,"cacheCreationInputTokens":2,"cacheReadInputTokens":99,"outputTokens":20}}}`,
 	) + "grep -q 'git push' args && grep -q 'PowerShell(gh' args && grep -q 'setting-sources user' args && grep -q 'strict-mcp-config' args && grep -q 'Edit Write' args && grep -q 'Bash(glab' args && grep -q task prompt\n"
-	result, events, err := run(t, Claude{}, script, Request{Prompt: "task", Schema: json.RawMessage("{}"), ReadOnly: true})
+	result, events, err := run(t, Claude{}, script, Request{Prompt: "task", Schema: json.RawMessage("{}"), Role: Reviewer})
 	if err != nil || result != `{"ok":true}` {
 		t.Fatal(result, err)
 	}
@@ -96,7 +96,7 @@ func TestOpenCode(t *testing.T) {
 		`{"type":"step_finish"}`,
 	) + `grep -q '"edit"' config && grep -q '"subagent"' config && grep -q 'git push' config && grep -q 'gh \*' config && grep -q 'glab \*' config && test "$OPENCODE_DISABLE_PROJECT_CONFIG" = 1 && grep -q role prompt && grep -q shape prompt
 `
-	req := Request{SystemPrompt: "role", Schema: json.RawMessage(`"shape"`), ReadOnly: true}
+	req := Request{SystemPrompt: "role", Schema: json.RawMessage(`"shape"`), Role: Reviewer}
 	result, events, err := run(t, OpenCode{}, script, req)
 	if err != nil || result != `{"ok":{"a":1}}` {
 		t.Fatal(result, err)
@@ -135,12 +135,12 @@ func TestImplementerIsUnrestricted(t *testing.T) {
 func TestTracker(t *testing.T) {
 	claude := `echo "$@" > args; grep -q 'git push' args && ! grep -q glab args && grep -q NotebookEdit args || exit 1
 ` + emit(`{"type":"result","structured_output":{}}`)
-	if _, _, err := run(t, Claude{}, claude, Request{Tracker: true}); err != nil {
+	if _, _, err := run(t, Claude{}, claude, Request{Role: Tracker}); err != nil {
 		t.Error(err)
 	}
 	opencode := `printf %s "$OPENCODE_CONFIG_CONTENT" > config; grep -q 'git push' config && grep -q '"edit"' config && ! grep -q glab config || exit 1
 ` + emit(answer("{}"))
-	if _, _, err := run(t, OpenCode{}, opencode, Request{Tracker: true}); err != nil {
+	if _, _, err := run(t, OpenCode{}, opencode, Request{Role: Tracker}); err != nil {
 		t.Error(err)
 	}
 }

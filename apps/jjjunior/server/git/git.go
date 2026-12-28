@@ -41,14 +41,14 @@ type Worktree struct {
 // Branch is the branch an issue is implemented on.
 func Branch(number int) string { return "issue-" + strconv.Itoa(number) }
 
-func (g *Git) paths(space string, ref Ref) (clone, worktree string, err error) {
+func (g *Git) paths(ref Ref) (clone, worktree string, err error) {
 	parts := strings.Split(ref.Repo, "/")
 	if slices.ContainsFunc(parts, func(p string) bool { return p == "" || p == "." || p == ".." }) {
 		return "", "", fmt.Errorf("unsafe repository path %q", ref.Repo)
 	}
 	repo := filepath.FromSlash(ref.Repo)
-	return filepath.Join(g.Root, "repos", space, repo),
-		filepath.Join(g.Root, "worktrees", space, repo, Branch(ref.Number)), nil
+	return filepath.Join(g.Root, "repos", repo),
+		filepath.Join(g.Root, "worktrees", repo, Branch(ref.Number)), nil
 }
 
 func (g *Git) lock(clone string) func() {
@@ -92,9 +92,9 @@ func exists(path string) bool {
 }
 
 // Prepare clones and fetches as needed and returns the issue's worktree with
-// its branch checked out and up to date. space separates providers.
-func (g *Git) Prepare(ctx context.Context, space string, ref Ref, url, base string) (*Worktree, error) {
-	clone, dir, err := g.paths(space, ref)
+// its branch checked out and up to date.
+func (g *Git) Prepare(ctx context.Context, ref Ref, url, base string) (*Worktree, error) {
+	clone, dir, err := g.paths(ref)
 	if err != nil {
 		return nil, err
 	}
@@ -423,9 +423,9 @@ func (w *Worktree) Restore(ctx context.Context, commit string) error {
 	return nil
 }
 
-// Worktrees lists the existing worktrees of a space.
-func (g *Git) Worktrees(space string) ([]Ref, error) {
-	root := filepath.Join(g.Root, "worktrees", space)
+// Worktrees lists the existing worktrees.
+func (g *Git) Worktrees() ([]Ref, error) {
+	root := filepath.Join(g.Root, "worktrees")
 	var refs []Ref
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || !d.IsDir() {
@@ -450,8 +450,8 @@ func (g *Git) Worktrees(space string) ([]Ref, error) {
 }
 
 // Remove deletes an issue's worktree and local branch.
-func (g *Git) Remove(ctx context.Context, space string, ref Ref) error {
-	clone, dir, err := g.paths(space, ref)
+func (g *Git) Remove(ctx context.Context, ref Ref) error {
+	clone, dir, err := g.paths(ref)
 	if err != nil {
 		return err
 	}

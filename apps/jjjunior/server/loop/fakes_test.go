@@ -212,12 +212,12 @@ func (a *agent) Run(ctx context.Context, req harness.Request, events chan<- harn
 	a.prompts = append(a.prompts, req.Prompt)
 	implement, review := a.implement, a.review
 	verdict := `{"approved":true,"findings":"","verification":"ran tests"}`
-	if req.ReadOnly && len(a.reviews) > 0 {
+	if req.Role == harness.Reviewer && len(a.reviews) > 0 {
 		verdict, a.reviews = a.reviews[0], a.reviews[1:]
 	}
 	a.mu.Unlock()
 	events <- harness.Event{Kind: "text", Text: "working"}
-	if req.ReadOnly {
+	if req.Role == harness.Reviewer {
 		if review != nil {
 			review(req.Dir)
 		}

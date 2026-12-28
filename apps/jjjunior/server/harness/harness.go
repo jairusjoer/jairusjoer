@@ -15,11 +15,18 @@ type Request struct {
 	SystemPrompt string
 	Prompt       string
 	Schema       json.RawMessage // JSON schema of the result
-	ReadOnly     bool
-	// Tracker reads and writes issues instead of code: it may use the service's
-	// CLI and MCP servers, but not edit files.
-	Tracker bool
+	Role         Role
 }
+
+// Role is what an agent is there for, and so what it may do.
+type Role int
+
+// The roles.
+const (
+	Implementer Role = iota // unrestricted
+	Reviewer                // reads and tests: no edits, pushes or service access
+	Tracker                 // reads and writes issues: no edits or pushes
+)
 
 // Event is a piece of agent output, or the call's token count.
 type Event struct {

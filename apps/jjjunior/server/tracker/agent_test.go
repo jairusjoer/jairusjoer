@@ -2,6 +2,7 @@ package tracker
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -55,7 +56,7 @@ func TestPoll(t *testing.T) {
 		found.Comments[0].CreatedAt.Nanosecond() != 678e6 || !got.Watched[0].Closed {
 		t.Fatalf("%+v", got)
 	}
-	if !s.req.Tracker || !strings.Contains(s.req.Prompt, "g/p#1") || !strings.Contains(s.req.Prompt, "signed-in user and has") {
+	if s.req.Role != harness.Tracker || !strings.Contains(s.req.Prompt, "g/p#1") || !strings.Contains(s.req.Prompt, "signed-in user and has") {
 		t.Fatal(s.req.Prompt)
 	}
 
@@ -154,7 +155,7 @@ func TestOpenCIAndComment(t *testing.T) {
 
 func TestSchemas(t *testing.T) {
 	for _, schema := range []string{pollSchema, lookSchema, openSchema, ciSchema, doneSchema} {
-		if !strings.HasPrefix(schema, `{"type":"object"`) || strings.Contains(schema, `"?`) {
+		if !json.Valid([]byte(schema)) {
 			t.Error(schema)
 		}
 	}

@@ -24,9 +24,6 @@ var (
 	errShutdown   = errors.New("the server is stopping")
 )
 
-// Git keeps clones and worktrees apart by this name.
-const space = "tracker"
-
 // Loop checks for issues and runs agents on them. Everything it knows is in
 // memory and rebuilt from the issues.
 type Loop struct {
@@ -201,7 +198,7 @@ func (l *Loop) poll(ctx context.Context) {
 	busy := maps.Clone(l.running)
 	l.mu.Unlock()
 
-	refs, err := l.Git.Worktrees(space)
+	refs, err := l.Git.Worktrees()
 	if err != nil {
 		l.logError("list worktrees: %v", err)
 	}
@@ -406,7 +403,7 @@ func (l *Loop) cleanUp(ctx context.Context, refs []git.Ref, watched []tracker.Is
 		if _, running := l.job(id); running || !closed {
 			continue
 		}
-		if err := l.Git.Remove(ctx, space, ref); err != nil {
+		if err := l.Git.Remove(ctx, ref); err != nil {
 			l.logError("%s: remove worktree: %v", id, err)
 			continue
 		}

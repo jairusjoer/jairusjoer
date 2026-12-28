@@ -140,7 +140,7 @@ func (j *job) run(ctx context.Context) error {
 func (j *job) prepare(ctx context.Context, ref git.Ref) (err error) {
 	limited, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("the repository was not ready within %s", j.config.Timeout))
 	defer cancel()
-	j.tree, err = j.loop.Git.Prepare(limited, space, ref, j.repo.CloneURL, j.repo.DefaultBranch)
+	j.tree, err = j.loop.Git.Prepare(limited, ref, j.repo.CloneURL, j.repo.DefaultBranch)
 	return err
 }
 
@@ -285,7 +285,7 @@ func (j *job) review(ctx context.Context, sha, summary string) (review, error) {
 		return verdict, err
 	}
 	err = j.agent(ctx, "review", harness.Request{
-		SystemPrompt: reviewerPrompt, Prompt: reviewPrompt(j.issue, j.repo, comments, summary), Schema: reviewSchema, ReadOnly: true,
+		SystemPrompt: reviewerPrompt, Prompt: reviewPrompt(j.issue, j.repo, comments, summary), Schema: reviewSchema, Role: harness.Reviewer,
 	}, &verdict)
 	// Whatever the reviewer changed must not reach the branch.
 	if restoreErr := j.tree.Restore(context.WithoutCancel(ctx), sha); restoreErr != nil {
