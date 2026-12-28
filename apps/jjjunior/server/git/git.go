@@ -60,7 +60,8 @@ func (g *Git) lock(clone string) func() {
 // Agents can write anything into a repository, so the server's own git never
 // runs hooks or a file system monitor from it.
 // Worktree links stay absolute, which is what sanitize checks.
-var safety = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "worktree.useRelativePaths=false"}
+var safety = []string{"-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "worktree.useRelativePaths=false",
+	"-c", "core.longpaths=true"} // worktrees lie deep, and Windows stops at 260 characters
 
 // networkTimeout bounds fetching and pushing. Cloning can take far longer, and
 // is left to the caller's context.

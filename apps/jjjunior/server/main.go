@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"syscall"
 	"time"
@@ -123,14 +124,15 @@ func listen(dir string) (net.Listener, func(), error) {
 		return nil, nil, err
 	}
 	unlock := func() { _ = lock.Close() }
-	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+	if err := lockFile(lock); err != nil {
 		unlock()
 		return nil, nil, fmt.Errorf("another server is using %s", dir)
 	}
 	socket := filepath.Join(dir, protocol.SocketName)
 	_ = os.Remove(socket) // left over by a server that was killed
 	listener, err := net.Listen("unix", socket)
-	if err == nil {
+	// Windows has no modes: there the directory's permissions protect the socket.
+	if err == nil && runtime.GOOS != "windows" {
 		err = os.Chmod(socket, 0o600)
 	}
 	if err != nil {

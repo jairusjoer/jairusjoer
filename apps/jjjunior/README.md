@@ -4,7 +4,9 @@ Runs coding agents on issues from GitLab or GitHub: one implements, CI verifies,
 
 ## Setup
 
-You need Go, git, `glab` or `gh` logged in, and `claude` or `opencode`. Git clones over SSH.
+Runs on macOS, Linux and Windows (10 1803 or later). You need Go, git, `glab` or `gh` logged in, and `claude` or `opencode`. Git clones over SSH.
+
+On Windows, install Claude Code natively (`claude.exe`; the npm `.cmd` shim is refused), and load your SSH key into `ssh-agent` and trust the host beforehand: nothing can be asked while jjjunior runs.
 
 ```sh
 pnpm nx run jjjunior:preview   # server and TUI; quitting the TUI stops both
@@ -16,13 +18,22 @@ Git LFS is not supported: the server runs git without hooks, so LFS objects woul
 
 Press `c` and set `provider`, `scope` and `harness`. Then assign yourself an issue and give it the `jjjunior` label.
 
-To keep runs going without a terminal, start the server on its own and attach the TUI when you like:
+To keep runs going without a terminal, start the server on its own and attach the TUI when you like. On macOS and Linux:
 
 ```sh
 pnpm nx run jjjunior:build
 cd apps/jjjunior            # the server reads config.json from here
 nohup dist/server > dist/server.log 2>&1 &   # nohup: outlives the terminal
 dist/tui                    # quitting leaves runs going
+```
+
+On Windows, in PowerShell:
+
+```powershell
+pnpm nx run jjjunior:build
+cd apps/jjjunior
+Start-Process -WindowStyle Hidden dist/server.exe -RedirectStandardError dist/server.log
+dist/tui.exe
 ```
 
 ## Configuration
@@ -47,7 +58,7 @@ dist/tui                    # quitting leaves runs going
 - `x` in the TUI aborts a run. Removing the label or your assignment does too. Closing the issue also removes its worktree.
 - If a branch has diverged from origin, the comment names the worktree to fix or delete.
 - State is read back from the issue and its merge or pull request, so restarting the server is safe.
-- Clones and worktrees are in the user cache directory (`~/Library/Caches/jjjunior`), and the API is the Unix socket `server.sock` there, readable only by you.
+- Clones and worktrees are in the user cache directory (`~/Library/Caches/jjjunior` on macOS, `~/.cache/jjjunior` on Linux, `%LocalAppData%\jjjunior` on Windows), and the API is the Unix socket `server.sock` there, readable only by you. On Windows that rests on the folder's permissions, so keep `--dir` inside your profile.
 - GitHub project cards move only if `gh` has the `project` scope (`gh auth refresh -s project`).
 
 ## Security

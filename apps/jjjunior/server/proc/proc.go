@@ -10,7 +10,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -22,10 +21,9 @@ type Cmd struct {
 	Line  func(string) // if set, receives stdout line by line instead of it being returned
 }
 
-// Run runs a program in its own session, without a terminal: there is nobody to
-// answer a prompt, so asking for one has to fail. Its process group is killed
-// when ctx is cancelled and again once the program exits, so that nothing is
-// left behind.
+// Run runs a program without a terminal: there is nobody to answer a prompt, so
+// asking for one has to fail. The program and everything it started are killed
+// when ctx is cancelled and again once it exits, so that nothing is left behind.
 func Run(ctx context.Context, c Cmd, name string, args ...string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = c.Dir
@@ -33,8 +31,6 @@ func Run(ctx context.Context, c Cmd, name string, args ...string) ([]byte, error
 		cmd.Env = append(os.Environ(), c.Env...)
 	}
 	cmd.Stdin = strings.NewReader(c.Stdin)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = 5 * time.Second
 
 	var stdout, stderr bytes.Buffer
@@ -45,10 +41,7 @@ func Run(ctx context.Context, c Cmd, name string, args ...string) ([]byte, error
 	}
 	cmd.Stderr = &stderr
 
-	err := cmd.Run()
-	if cmd.Process != nil {
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-	}
+	err := run(cmd)
 	lines.flush()
 	switch {
 	case ctx.Err() != nil:

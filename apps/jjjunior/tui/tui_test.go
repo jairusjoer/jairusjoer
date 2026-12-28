@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -21,6 +20,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/protocol"
+
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/internal/testenv"
 )
 
 // fakeServer answers like the server does, over a real socket.
@@ -31,11 +32,7 @@ type fakeServer struct {
 }
 
 func serve(t *testing.T) (*fakeServer, *client) {
-	dir, err := os.MkdirTemp("/tmp", "jj")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testenv.ShortDir(t)
 	listener, err := net.Listen("unix", filepath.Join(dir, "s"))
 	if err != nil {
 		t.Fatal(err)

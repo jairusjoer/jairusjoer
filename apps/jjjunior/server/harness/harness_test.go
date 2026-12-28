@@ -4,20 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/internal/testenv"
 )
+
+func TestMain(m *testing.M) {
+	testenv.Main()
+	os.Exit(m.Run())
+}
 
 // run puts a shell script in place of the CLI and runs the harness.
 func run(t *testing.T, h Harness, script string, req Request) (string, []Event, error) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, h.Name()), []byte("#!/bin/sh\n"+script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+":/bin:/usr/bin")
+	testenv.Install(t, dir, h.Name(), script)
 	if err := h.Available(); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +59,7 @@ func TestClaude(t *testing.T) {
 		`{"type":"assistant","message":{"id":"a","usage":{"input_tokens":1,"cache_creation_input_tokens":2,"output_tokens":3}}}`,
 		`{"type":"assistant","message":{"id":"b","usage":{"output_tokens":4}}}`,
 		`{"type":"result","structured_output":{"ok":true},"modelUsage":{"m":{"inputTokens":1,"cacheCreationInputTokens":2,"cacheReadInputTokens":99,"outputTokens":20}}}`,
-	) + "grep -q 'git push' args && grep -q 'setting-sources user' args && grep -q task prompt\n"
+	) + "grep -q 'git push' args && grep -q 'PowerShell(gh' args && grep -q 'setting-sources user' args && grep -q task prompt\n"
 	result, events, err := run(t, Claude{}, script, Request{Prompt: "task", Schema: json.RawMessage("{}"), ReadOnly: true})
 	if err != nil || result != `{"ok":true}` {
 		t.Fatal(result, err)

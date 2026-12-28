@@ -3,6 +3,7 @@ package proc
 import (
 	"context"
 	"errors"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -38,8 +39,8 @@ func TestRun(t *testing.T) {
 		t.Fatal("expected an error")
 	}
 
-	// Nothing can be asked on a terminal.
-	if _, err := Run(ctx, Cmd{}, "sh", "-c", ": </dev/tty"); err == nil {
+	// Nothing can be asked on a terminal. Windows has a hidden console instead.
+	if _, err := Run(ctx, Cmd{}, "sh", "-c", ": </dev/tty"); err == nil && runtime.GOOS != "windows" {
 		t.Fatal("has a terminal")
 	}
 

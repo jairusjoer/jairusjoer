@@ -7,12 +7,15 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/protocol"
+
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/internal/testenv"
 )
 
 type buffer struct {
@@ -32,18 +35,8 @@ func (b *buffer) String() string {
 	return b.b.String()
 }
 
-// short returns a directory short enough to hold a Unix socket.
-func short(t *testing.T) string {
-	dir, err := os.MkdirTemp("/tmp", "jj")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	return dir
-}
-
 func TestRun(t *testing.T) {
-	dir := short(t)
+	dir := testenv.ShortDir(t)
 	args := []string{"--dir", dir, "--config", filepath.Join(dir, "config.json")}
 	ctx, cancel := context.WithCancel(context.Background())
 	out := &buffer{}
@@ -66,7 +59,7 @@ func TestRun(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	defer func() { _ = res.Body.Close() }()
-	if info, err := os.Stat(socket); err != nil || info.Mode().Perm() != 0o600 {
+	if info, err := os.Stat(socket); err != nil || runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatal(info.Mode(), err)
 	}
 	if err := run(ctx, args, io.Discard); err == nil || !strings.Contains(err.Error(), "another server") {
@@ -89,7 +82,7 @@ func TestRun(t *testing.T) {
 
 func TestRunFails(t *testing.T) {
 	ctx := context.Background()
-	dir := short(t)
+	dir := testenv.ShortDir(t)
 	bad := filepath.Join(dir, "bad.json")
 	if err := os.WriteFile(bad, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)

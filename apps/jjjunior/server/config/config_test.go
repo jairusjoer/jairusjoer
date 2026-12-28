@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/protocol"
@@ -28,7 +29,7 @@ func TestStore(t *testing.T) {
 	if err != nil || again.Get().Scope != "a/b" || len(Missing(again.Get())) != 0 {
 		t.Fatalf("%+v %v", again.Get(), err)
 	}
-	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+	if info, _ := os.Stat(path); runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatal(info.Mode())
 	}
 

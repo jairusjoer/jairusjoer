@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -382,6 +383,7 @@ func defuseMentions(body string) string {
 func (j *job) post(ctx context.Context, state State, sha string, round int, body string) error {
 	if home, err := os.UserHomeDir(); err == nil && home != "/" {
 		body = strings.ReplaceAll(body, home, "~")
+		body = strings.ReplaceAll(body, filepath.ToSlash(home), "~") // as git writes it on Windows
 	}
 	if len(body) > maxComment {
 		body = strings.ToValidUTF8(body[:maxComment], "") + "\n\n…"

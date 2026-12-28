@@ -5,10 +5,11 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/internal/testenv"
 )
 
 // route answers a call containing match with reply, or with the error that
@@ -73,12 +74,14 @@ func TestIssue(t *testing.T) {
 	}
 }
 
+func TestMain(m *testing.M) {
+	testenv.Main()
+	os.Exit(m.Run())
+}
+
 func TestCLI(t *testing.T) {
 	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "glab"), []byte("#!/bin/sh\necho \"$@\"; cat\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+":/bin:/usr/bin")
+	testenv.Install(t, dir, "glab", "echo \"$@\"; cat\n")
 	out, err := cli("glab")(context.Background(), map[string]int{"a": 1}, "x")
 	if err != nil || !strings.Contains(string(out), "api x --input -") || !strings.Contains(string(out), `{"a":1}`) {
 		t.Fatal(string(out), err)

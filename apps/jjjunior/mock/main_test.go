@@ -5,20 +5,16 @@ import (
 	"context"
 	"net"
 	"net/http"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/internal/testenv"
 )
 
 func TestRun(t *testing.T) {
-	// Socket paths are short; t.TempDir can be too long for them.
-	dir, err := os.MkdirTemp("/tmp", "mock")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	dir := testenv.ShortDir(t)
 	socket := filepath.Join(dir, "mock.sock")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	done := make(chan error, 1)

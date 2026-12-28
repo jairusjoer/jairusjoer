@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os/exec"
+	"path/filepath"
 	"strings"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/proc"
@@ -16,8 +18,18 @@ type Claude struct{}
 // Name is the config value selecting this harness.
 func (Claude) Name() string { return "claude" }
 
-// Available reports whether the CLI is installed.
-func (Claude) Available() error { return available("claude") }
+// Available reports whether the CLI is installed. npm's Windows shim is a batch
+// file, which cuts arguments such as the system prompt at the first newline.
+func (Claude) Available() error {
+	path, err := exec.LookPath("claude")
+	if ext := strings.ToLower(filepath.Ext(path)); ext == ".cmd" || ext == ".bat" {
+		return fmt.Errorf("%s is a batch file: install the native claude.exe", path)
+	}
+	if err != nil {
+		return errors.New("claude not found on PATH")
+	}
+	return nil
+}
 
 // claudeLine is one line of --output-format stream-json.
 type claudeLine struct {
@@ -65,6 +77,8 @@ func (Claude) Run(ctx context.Context, req Request, events chan<- Event) (Result
 		"--disallowedTools", "Bash(git push *)", "Bash(gh *)", "Bash(glab *)",
 		// The same commands behind a hook that routes them through a proxy.
 		"Bash(rtk git push *)", "Bash(rtk gh *)", "Bash(rtk glab *)",
+		// On Windows commands may go through PowerShell instead.
+		"PowerShell(git push *)", "PowerShell(gh *)", "PowerShell(glab *)",
 	}
 	if req.ReadOnly {
 		// The reviewer must not take settings, hooks or MCP servers from the
