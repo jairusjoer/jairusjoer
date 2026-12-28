@@ -75,7 +75,7 @@ func TestRun(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("did not stop")
 	}
-	if !strings.Contains(out.String(), "warning: set provider, scope, harness") {
+	if !strings.Contains(out.String(), "warning: set scope, harness") {
 		t.Fatal(out)
 	}
 }

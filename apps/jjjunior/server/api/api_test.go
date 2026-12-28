@@ -22,7 +22,7 @@ import (
 
 func server(t *testing.T) (*httptest.Server, *Hub) {
 	harnesses := harness.All()
-	store, err := config.Load(filepath.Join(t.TempDir(), "config.json"), []string{"gitlab"}, slices.Sorted(maps.Keys(harnesses)))
+	store, err := config.Load(filepath.Join(t.TempDir(), "config.json"), slices.Sorted(maps.Keys(harnesses)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -52,13 +52,14 @@ func TestEndpoints(t *testing.T) {
 		status             int
 		contains           string
 	}{
-		{"GET", "/status", "", 200, `"missing":["provider","scope","harness"]`},
+		{"GET", "/status", "", 200, `"missing":["scope","harness"]`},
 		{"GET", "/config", "", 200, `"triggerLabel":"jjjunior"`},
 		{"GET", "/issues", "", 200, "[]"},
 		{"PUT", "/config", `{"scope":"g"}`, 200, `"scope":"g"`},
 		{"PUT", "/config", `{"maxRounds":5}`, 200, `"scope":"g"`},
 		{"PUT", "/config", `{"maxRounds":0}`, 400, "at least 1"},
 		{"PUT", "/config", `{"model":"x"}`, 400, "unknown field"},
+		{"POST", "/refresh", "", 204, ""},
 		{"POST", "/issues/g%2Fp%231/abort", "", 404, "no run"},
 	} {
 		status, body := call(t, s, test.method, test.path, test.body)

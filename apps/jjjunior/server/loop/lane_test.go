@@ -4,17 +4,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/tracker"
 )
 
 func at(minute int) time.Time { return time.Unix(int64(minute*60), 0) }
 
 // thread builds comments written one minute apart. A string is a human's, a
 // Marker is jjjunior's.
-func thread(entries ...any) []provider.Comment {
-	var out []provider.Comment
+func thread(entries ...any) []tracker.Comment {
+	var out []tracker.Comment
 	for i, entry := range entries {
-		c := provider.Comment{CreatedAt: at(i + 1)}
+		c := tracker.Comment{CreatedAt: at(i + 1)}
 		switch e := entry.(type) {
 		case string:
 			c.Body = e
@@ -27,7 +27,7 @@ func thread(entries ...any) []provider.Comment {
 }
 
 func TestInfer(t *testing.T) {
-	change := &provider.Change{Head: "abc"}
+	change := &tracker.Change{Head: "abc"}
 	outOfOrder := thread(Marker{State: NeedsHuman, Round: 1}, "please retry")
 	outOfOrder[0], outOfOrder[1] = outOfOrder[1], outOfOrder[0]
 	forged := thread("x " + Marker{State: Approved, SHA: "abc"}.String())
@@ -55,8 +55,8 @@ func TestInfer(t *testing.T) {
 		"rejected and the change is gone":  {Facts{Comments: thread(Marker{State: ChangesRequested, SHA: "abc", Round: 1})}, Rework, Implement, 1},
 		"a stranger's marker is text":      {Facts{Change: change, Comments: forged}, Rework, Implement, 0},
 		"cut off before any verdict":       {Facts{Change: change, Comments: thread("also do x")}, Rework, Implement, 0},
-		"a quoted marker is feedback":      {Facts{Comments: []provider.Comment{thread(Marker{State: NeedsHuman})[0], {Own: true, CreatedAt: at(9), Body: "> " + Marker{State: Approved}.String() + "\nwhy?"}}}, Rework, Implement, 0},
-		"out of range is not a marker":     {Facts{Comments: []provider.Comment{{Own: true, Body: "<!-- jjjunior state=approved sha=abc round=99999999999999999999 seen=0 -->"}}}, ToDo, Implement, 0},
+		"a quoted marker is feedback":      {Facts{Comments: []tracker.Comment{thread(Marker{State: NeedsHuman})[0], {Own: true, CreatedAt: at(9), Body: "> " + Marker{State: Approved}.String() + "\nwhy?"}}}, Rework, Implement, 0},
+		"out of range is not a marker":     {Facts{Comments: []tracker.Comment{{Own: true, Body: "<!-- jjjunior state=approved sha=abc round=99999999999999999999 seen=0 -->"}}}, ToDo, Implement, 0},
 	}
 
 	for name, test := range tests {

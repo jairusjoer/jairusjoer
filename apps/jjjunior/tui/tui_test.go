@@ -26,9 +26,10 @@ import (
 
 // fakeServer answers like the server does, over a real socket.
 type fakeServer struct {
-	mu      sync.Mutex
-	saved   protocol.Config
-	aborted string
+	mu        sync.Mutex
+	saved     protocol.Config
+	aborted   string
+	refreshed bool
 }
 
 func serve(t *testing.T) (*fakeServer, *client) {
@@ -43,7 +44,7 @@ func serve(t *testing.T) (*fakeServer, *client) {
 		_ = json.NewEncoder(w).Encode(protocol.Status{Warnings: []string{"claude not found"}})
 	})
 	mux.HandleFunc("GET /config", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(protocol.Config{Provider: "gitlab", MaxRounds: 3, Parallel: 2, Timeout: "60m"})
+		_ = json.NewEncoder(w).Encode(protocol.Config{Harness: "claude", MaxRounds: 3, Parallel: 2, Timeout: "60m"})
 	})
 	mux.HandleFunc("PUT /config", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
@@ -58,6 +59,11 @@ func serve(t *testing.T) (*fakeServer, *client) {
 		defer f.mu.Unlock()
 		f.aborted = r.PathValue("id")
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /refresh", func(http.ResponseWriter, *http.Request) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.refreshed = true
 	})
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, _ *http.Request) {
 		fmt.Fprint(w, "event: step\ndata: {\"type\":\"step\",\"id\":\"1\",\"issue\":\"g/p#1\",\"title\":\"review\",\"status\":\"running\"}\n\n")
@@ -88,7 +94,7 @@ func collect(m *model, cmd tea.Cmd) {
 			for _, c := range msg {
 				collect(m, c)
 			}
-		case configMsg, savedMsg, abortedMsg:
+		case configMsg, savedMsg, abortedMsg, refreshedMsg:
 			drive(m, msg)
 		}
 	case <-time.After(200 * time.Millisecond):
@@ -159,6 +165,13 @@ func TestRuns(t *testing.T) {
 	press(m, "down", "j", "f")
 	expect(t, m, "g/p#1 · review · running")
 	press(m, "tab", "g", "G", "up", "down", "tab")
+
+	press(m, "r")
+	if !f.refreshed {
+		t.Fatal("r did not check for issues")
+	}
+	drive(m, refreshedMsg{errors.New("gone")})
+	expect(t, m, "check: gone")
 
 	press(m, "x")
 	expect(t, m, "Press x again to abort the run of g/p#1")
@@ -242,11 +255,11 @@ func TestConfig(t *testing.T) {
 	m := newModel(c)
 	drive(m, tea.WindowSizeMsg{Width: 100, Height: 24})
 	press(m, "c")
-	expect(t, m, "Configuration", "provider", "gitlab", "60m", "enter save")
+	expect(t, m, "Configuration", "scope", "claude", "60m", "enter save")
 
-	press(m, "down", "g", "enter")
+	press(m, "g", "enter")
 	expect(t, m, "saved")
-	if f.saved.Scope != "g" || f.saved.Provider != "gitlab" || f.saved.MaxRounds != 3 {
+	if f.saved.Scope != "g" || f.saved.Harness != "claude" || f.saved.MaxRounds != 3 {
 		t.Fatalf("%+v", f.saved)
 	}
 	press(m, "a", "d", "enter")
@@ -257,18 +270,18 @@ func TestConfig(t *testing.T) {
 		pasted := reflect.New(kind).Elem()
 		pasted.SetString("pasted")
 		m.Update(pasted.Interface())
-		if !strings.Contains(m.form.inputs[1].Value(), "pasted") {
-			t.Fatal("not pasted:", m.form.inputs[1].Value())
+		if !strings.Contains(m.form.inputs[0].Value(), "pasted") {
+			t.Fatal("not pasted:", m.form.inputs[0].Value())
 		}
 	}
-	m.form.inputs[1].SetValue("bad")
+	m.form.inputs[0].SetValue("bad")
 	press(m, "enter")
 	expect(t, m, "scope is wrong")
-	m.form.inputs[5].SetValue("many")
+	m.form.inputs[4].SetValue("many")
 	press(m, "enter")
 	expect(t, m, "maxRounds must be a number")
 
-	press(m, "up", "up")
+	press(m, "up")
 	expect(t, m, fields[len(fields)-1].hint)
 	press(m, "tab")
 	drive(m, tea.MouseClickMsg{Button: tea.MouseLeft, X: 3, Y: 3})

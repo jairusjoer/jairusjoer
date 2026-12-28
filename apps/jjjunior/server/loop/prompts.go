@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/git"
-	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/tracker"
 )
 
 var (
@@ -52,7 +52,7 @@ func (r *review) valid() error {
 var unescape = strings.NewReplacer("@\u200b", "@", "\u200b/", "/")
 
 // task describes the issue and its discussion.
-func task(issue provider.Issue, repo provider.Repo, comments []provider.Comment) string {
+func task(issue tracker.Issue, repo tracker.Repo, comments []tracker.Comment) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Repository %s, default branch %s, working branch %s.\n\n# Issue #%d: %s\n\n%s\n",
 		issue.Repo, repo.DefaultBranch, git.Branch(issue.Number), issue.Number, issue.Title, issue.Body)
@@ -72,7 +72,7 @@ func task(issue provider.Issue, repo provider.Repo, comments []provider.Comment)
 	return b.String()
 }
 
-func implementPrompt(issue provider.Issue, repo provider.Repo, comments []provider.Comment, fix string) string {
+func implementPrompt(issue tracker.Issue, repo tracker.Repo, comments []tracker.Comment, fix string) string {
 	prompt := task(issue, repo, comments)
 	if fix != "" {
 		prompt += "\n## To fix now\n\n" + fix + "\n"
@@ -80,7 +80,7 @@ func implementPrompt(issue provider.Issue, repo provider.Repo, comments []provid
 	return prompt
 }
 
-func reviewPrompt(issue provider.Issue, repo provider.Repo, comments []provider.Comment, summary string) string {
+func reviewPrompt(issue tracker.Issue, repo tracker.Repo, comments []tracker.Comment, summary string) string {
 	if summary == "" {
 		summary = "(none)"
 	}

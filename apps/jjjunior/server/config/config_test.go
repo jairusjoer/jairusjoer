@@ -10,18 +10,18 @@ import (
 )
 
 func load(path string) (*Store, error) {
-	return Load(path, []string{"gitlab"}, []string{"claude"})
+	return Load(path, []string{"claude"})
 }
 
 func TestStore(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sub", "config.json")
 	s, err := load(path)
-	if err != nil || s.Get() != Defaults() || len(Missing(s.Get())) != 3 {
+	if err != nil || s.Get() != Defaults() || len(Missing(s.Get())) != 2 {
 		t.Fatalf("%+v %v", s, err)
 	}
 
 	c := s.Get()
-	c.Provider, c.Harness, c.Scope = "gitlab", "claude", " /a/b/ "
+	c.Harness, c.Scope = "claude", " /a/b/ "
 	if err := s.Save(c); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,6 @@ func TestStore(t *testing.T) {
 		"rounds":   func(c *protocol.Config) { c.MaxRounds = 0 },
 		"parallel": func(c *protocol.Config) { c.Parallel = 0 },
 		"timeout":  func(c *protocol.Config) { c.Timeout = "-1m" },
-		"provider": func(c *protocol.Config) { c.Provider = "svn" },
 		"harness":  func(c *protocol.Config) { c.Harness = "vim" },
 		"scope":    func(c *protocol.Config) { c.Scope = "a/../b" },
 	} {

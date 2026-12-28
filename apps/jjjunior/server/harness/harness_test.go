@@ -59,7 +59,7 @@ func TestClaude(t *testing.T) {
 		`{"type":"assistant","message":{"id":"a","usage":{"input_tokens":1,"cache_creation_input_tokens":2,"output_tokens":3}}}`,
 		`{"type":"assistant","message":{"id":"b","usage":{"output_tokens":4}}}`,
 		`{"type":"result","structured_output":{"ok":true},"modelUsage":{"m":{"inputTokens":1,"cacheCreationInputTokens":2,"cacheReadInputTokens":99,"outputTokens":20}}}`,
-	) + "grep -q 'git push' args && grep -q 'PowerShell(gh' args && grep -q 'setting-sources user' args && grep -q task prompt\n"
+	) + "grep -q 'git push' args && grep -q 'PowerShell(gh' args && grep -q 'setting-sources user' args && grep -q 'strict-mcp-config' args && grep -q 'Edit Write' args && grep -q 'Bash(glab' args && grep -q task prompt\n"
 	result, events, err := run(t, Claude{}, script, Request{Prompt: "task", Schema: json.RawMessage("{}"), ReadOnly: true})
 	if err != nil || result != `{"ok":true}` {
 		t.Fatal(result, err)
@@ -94,7 +94,7 @@ func TestOpenCode(t *testing.T) {
 		`{"type":"step_start"}`,
 		answer("Done {sort of}.\n"+fence+"json\n{\"ok\":{\"a\":1}}\n"+fence),
 		`{"type":"step_finish"}`,
-	) + `grep -q '"edit"' config && grep -q '"subagent"' config && grep -q 'git push' config && test "$OPENCODE_DISABLE_PROJECT_CONFIG" = 1 && grep -q role prompt && grep -q shape prompt
+	) + `grep -q '"edit"' config && grep -q '"subagent"' config && grep -q 'git push' config && grep -q 'gh \*' config && grep -q 'glab \*' config && test "$OPENCODE_DISABLE_PROJECT_CONFIG" = 1 && grep -q role prompt && grep -q shape prompt
 `
 	req := Request{SystemPrompt: "role", Schema: json.RawMessage(`"shape"`), ReadOnly: true}
 	result, events, err := run(t, OpenCode{}, script, req)
@@ -105,7 +105,8 @@ func TestOpenCode(t *testing.T) {
 		t.Fatalf("%+v", events)
 	}
 
-	writable := "printf %s \"$OPENCODE_CONFIG_CONTENT\" > config; ! grep -q '\"edit\"' config || exit 1\n" + emit(answer("{}"))
+	writable := `printf %s "$OPENCODE_CONFIG_CONTENT" > config; ! grep -q deny config || exit 1
+` + emit(answer("{}"))
 	if result, _, err := run(t, OpenCode{}, writable, Request{}); err != nil || result != "{}" {
 		t.Fatal(result, err)
 	}
@@ -118,6 +119,29 @@ func TestOpenCode(t *testing.T) {
 		if _, _, err := run(t, OpenCode{}, script, Request{}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Error(want, err)
 		}
+	}
+}
+
+// The implementer may edit, push and open the change.
+func TestImplementerIsUnrestricted(t *testing.T) {
+	script := `echo "$@" > args; ! grep -q disallowedTools args || exit 1
+` + emit(`{"type":"result","structured_output":{}}`)
+	if _, _, err := run(t, Claude{}, script, Request{}); err != nil {
+		t.Error(err)
+	}
+}
+
+// The tracker may use the service's CLI, but not edit files or push.
+func TestTracker(t *testing.T) {
+	claude := `echo "$@" > args; grep -q 'git push' args && ! grep -q glab args && grep -q NotebookEdit args || exit 1
+` + emit(`{"type":"result","structured_output":{}}`)
+	if _, _, err := run(t, Claude{}, claude, Request{Tracker: true}); err != nil {
+		t.Error(err)
+	}
+	opencode := `printf %s "$OPENCODE_CONFIG_CONTENT" > config; grep -q 'git push' config && grep -q '"edit"' config && ! grep -q glab config || exit 1
+` + emit(answer("{}"))
+	if _, _, err := run(t, OpenCode{}, opencode, Request{Tracker: true}); err != nil {
+		t.Error(err)
 	}
 }
 

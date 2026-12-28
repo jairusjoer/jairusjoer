@@ -19,7 +19,6 @@ import (
 // Store is the configuration file and its current content.
 type Store struct {
 	path      string
-	providers []string
 	harnesses []string
 
 	mu      sync.Mutex
@@ -32,8 +31,8 @@ func Defaults() protocol.Config {
 }
 
 // Load reads the file at path. A missing file is an empty configuration.
-func Load(path string, providers, harnesses []string) (*Store, error) {
-	s := &Store{path: path, providers: providers, harnesses: harnesses, current: Defaults()}
+func Load(path string, harnesses []string) (*Store, error) {
+	s := &Store{path: path, harnesses: harnesses, current: Defaults()}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
@@ -112,9 +111,6 @@ func (s *Store) validate(c protocol.Config) error {
 	if d, err := time.ParseDuration(c.Timeout); err != nil || d <= 0 {
 		return errors.New(`timeout must be a positive duration such as "60m"`)
 	}
-	if c.Provider != "" && !slices.Contains(s.providers, c.Provider) {
-		return fmt.Errorf("provider must be one of %s", strings.Join(s.providers, ", "))
-	}
 	if c.Harness != "" && !slices.Contains(s.harnesses, c.Harness) {
 		return fmt.Errorf("harness must be one of %s", strings.Join(s.harnesses, ", "))
 	}
@@ -128,7 +124,7 @@ func (s *Store) validate(c protocol.Config) error {
 func Missing(c protocol.Config) []string {
 	missing := []string{}
 	for _, key := range []struct{ name, value string }{
-		{"provider", c.Provider}, {"scope", c.Scope}, {"harness", c.Harness},
+		{"scope", c.Scope}, {"harness", c.Harness},
 	} {
 		if key.value == "" {
 			missing = append(missing, key.name)

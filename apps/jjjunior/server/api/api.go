@@ -44,6 +44,11 @@ func Handler(store *config.Store, l *loop.Loop, hub *Hub) http.Handler {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
+	// Checks for issues now instead of at the next interval.
+	mux.HandleFunc("POST /refresh", func(w http.ResponseWriter, _ *http.Request) {
+		l.Wake()
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) { stream(w, r, hub) })
 	return mux
 }

@@ -49,21 +49,19 @@ type opencodeLine struct {
 // but an agent can be denied the edit tools.
 const opencodeAgent = "jjjunior"
 
-func opencodeConfig(readOnly bool) (string, error) {
+func opencodeConfig(req Request) (string, error) {
 	deny := func(action, resource string) map[string]string {
 		return map[string]string{"action": action, "resource": resource, "effect": "deny"}
 	}
-	// Publishing is jjjunior's job. These rules limit mistakes; they are not a
-	// sandbox.
-	var permissions []map[string]string
-	// Also behind a plugin that routes commands through a proxy.
-	for _, command := range []string{"git push *", "gh *", "glab *"} {
-		permissions = append(permissions, deny("shell", command), deny("shell", "rtk "+command))
+	// The implementer is unrestricted. These rules limit the other two against
+	// mistakes; they are not a sandbox.
+	permissions := []map[string]string{}
+	if req.ReadOnly || req.Tracker {
+		// A subagent has its own permissions, without any of these.
+		permissions = append(permissions, deny("edit", "*"), deny("shell", "git push *"), deny("subagent", "*"))
 	}
-	// A subagent has its own permissions, without any of these.
-	permissions = append(permissions, deny("subagent", "*"))
-	if readOnly {
-		permissions = append(permissions, deny("edit", "*"))
+	if req.ReadOnly {
+		permissions = append(permissions, deny("shell", "gh *"), deny("shell", "glab *"))
 	}
 	agent := map[string]any{"mode": "primary", "permissions": permissions}
 	config, err := json.Marshal(map[string]any{"agents": map[string]any{opencodeAgent: agent}})
@@ -73,7 +71,7 @@ func opencodeConfig(readOnly bool) (string, error) {
 // Run implements Harness. OpenCode has neither a system prompt nor a schema
 // flag, so both are part of the message.
 func (OpenCode) Run(ctx context.Context, req Request, events chan<- Event) (Result, error) {
-	config, err := opencodeConfig(req.ReadOnly)
+	config, err := opencodeConfig(req)
 	if err != nil {
 		return nil, err
 	}

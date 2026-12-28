@@ -14,22 +14,23 @@ import (
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/protocol"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/git"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/harness"
-	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/tracker"
 )
 
 // job is one run of one issue: implement, CI and review until a verdict.
 type job struct {
 	loop     *Loop
 	config   protocol.Config
-	provider provider.Provider
+	tracker  tracker.Tracker
 	harness  harness.Harness
-	issue    provider.Issue
-	change   *provider.Change
+	issue    tracker.Issue
+	change   *tracker.Change
 	decision Decision
 	seen     time.Time // newest human comment the implementer has been given
 	cancel   context.CancelCauseFunc
 
-	repo     provider.Repo
+	repo     tracker.Repo
+	details  *tracker.Details // read for the run, and not yet given to an agent
 	tree     *git.Worktree
 	unposted string // a comment that could not be written
 }
@@ -39,18 +40,43 @@ func (j *job) timeout() time.Duration {
 	return d
 }
 
+// look reads the issue in full. With a column, it also moves its card.
+func (j *job) look(ctx context.Context, column string) (tracker.Details, error) {
+	limited, cancel := tracker.Within(ctx, j.timeout())
+	defer cancel()
+	d, err := j.tracker.Look(limited, j.issue, column)
+	if err == nil {
+		j.issue.Title, j.issue.Body = d.Title, d.Body
+	}
+	return d, err
+}
+
+// fresh is what was just read for the run, or else read now.
+func (j *job) fresh(ctx context.Context, column string) (tracker.Details, error) {
+	if d := j.details; d != nil {
+		j.details = nil
+		return *d, nil
+	}
+	return j.look(ctx, column)
+}
+
 func (j *job) run(ctx context.Context) error {
-	var err error
-	if j.repo, err = j.provider.Repo(ctx, j.issue.Repo); err != nil {
+	column := ""
+	if j.decision.Action == Implement {
+		column = tracker.InProgress
+	}
+	details, err := j.look(ctx, column)
+	if err != nil {
 		return err
 	}
+	j.repo, j.change, j.details = details.Repo, details.Change, &details
 	ref := git.Ref{Repo: j.issue.Repo, Number: j.issue.Number}
 	if err = j.prepare(ctx, ref); err != nil {
 		return err
 	}
 
 	if j.change == nil {
-		if err := j.dropMerged(ctx); err != nil {
+		if err := j.dropMerged(ctx, details.MergedHead); err != nil {
 			return err
 		}
 	}
@@ -74,10 +100,10 @@ func (j *job) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if ci.State == provider.CIBlocked {
+		if ci.State == tracker.CIBlocked {
 			return j.post(ctx, NeedsHuman, sha, round, fmt.Sprintf("⏸️ CI needs you: %s\n\n%s\n\n_Comment to continue._", ci.Logs, j.change.URL))
 		}
-		if ci.State == provider.CIFailed {
+		if ci.State == tracker.CIFailed {
 			fixes++
 			if fixes > j.config.MaxRounds {
 				return j.post(ctx, NeedsHuman, sha, round, fmt.Sprintf("⚠️ CI is still failing after %d fixes. The job logs are at %s", j.config.MaxRounds, j.change.URL))
@@ -114,16 +140,15 @@ func (j *job) run(ctx context.Context) error {
 func (j *job) prepare(ctx context.Context, ref git.Ref) (err error) {
 	limited, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("the repository was not ready within %s", j.config.Timeout))
 	defer cancel()
-	j.tree, err = j.loop.Git.Prepare(limited, j.config.Provider, ref, j.repo.CloneURL, j.repo.DefaultBranch)
+	j.tree, err = j.loop.Git.Prepare(limited, space, ref, j.repo.CloneURL, j.repo.DefaultBranch)
 	return err
 }
 
 // dropMerged starts the branch over if all it holds was merged before, as when
 // an issue is reopened and the branch was kept.
-func (j *job) dropMerged(ctx context.Context) error {
-	merged, err := j.provider.MergedHead(ctx, j.issue.Repo, j.tree.Branch, j.repo.DefaultBranch)
-	if err != nil || merged == "" {
-		return err
+func (j *job) dropMerged(ctx context.Context, merged string) error {
+	if merged == "" {
+		return nil
 	}
 	head, err := j.tree.Head(ctx)
 	if err != nil || head != merged {
@@ -134,11 +159,11 @@ func (j *job) dropMerged(ctx context.Context) error {
 
 // implement runs the implementer. done means the run is over: it needs a human.
 func (j *job) implement(ctx context.Context, fix string) (summary string, done bool, err error) {
-	j.move(ctx, provider.InProgress)
-	comments, err := j.provider.Comments(ctx, j.issue, j.change)
+	details, err := j.fresh(ctx, tracker.InProgress)
 	if err != nil {
 		return "", false, err
 	}
+	comments := details.Comments
 	j.seen = Infer(Facts{Comments: comments}).Seen
 
 	var result implementation
@@ -187,26 +212,28 @@ func (j *job) publish(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if j.change == nil {
-		change, err := j.provider.EnsureChange(ctx, j.issue, j.tree.Branch, j.repo.DefaultBranch)
+		limited, cancel := tracker.Within(ctx, j.timeout())
+		defer cancel()
+		change, err := j.tracker.Open(limited, j.issue, j.tree.Branch, j.repo.DefaultBranch)
 		if err != nil {
 			return "", err
 		}
 		j.change = &change
 	}
-	j.change.Head = sha // the provider may not have caught up yet
+	j.change.Head = sha // the service may not have caught up yet
 	return sha, nil
 }
 
-func (j *job) waitForCI(ctx context.Context, sha string) (ci provider.CI, err error) {
+func (j *job) waitForCI(ctx context.Context, sha string) (ci tracker.CI, err error) {
 	id := j.step("CI " + sha[:min(8, len(sha))])
 	defer func() {
 		// A verdict is not an error of the wait, but the step did not succeed.
 		outcome := err
 		switch {
 		case err != nil:
-		case ci.State == provider.CIFailed:
+		case ci.State == tracker.CIFailed:
 			outcome = errors.New("CI failed")
-		case ci.State == provider.CIBlocked:
+		case ci.State == tracker.CIBlocked:
 			outcome = errors.New("CI needs a person")
 		}
 		id.end(ctx, outcome)
@@ -215,34 +242,29 @@ func (j *job) waitForCI(ctx context.Context, sha string) (ci provider.CI, err er
 	// A new name: the step is ended by the run's context, which only an abort cancels.
 	limited, cancel := context.WithTimeoutCause(ctx, j.timeout(), fmt.Errorf("CI did not finish within %s", j.config.Timeout))
 	defer cancel()
-	started, passed, errorsInARow := time.Now(), 0, 0
-	noCI := min(j.loop.NoCI, j.timeout()/2) // to be decided before the wait ends
+	errorsInARow := 0
 	for {
-		ci, err = j.provider.CI(limited, j.issue.Repo, *j.change)
+		// The call itself waits for CI to finish.
+		ci, err = j.tracker.CI(limited, j.issue.Repo, *j.change)
 		switch {
+		case limited.Err() != nil:
+			return ci, context.Cause(limited)
 		case err != nil:
 			if errorsInARow++; errorsInARow > 3 {
 				return ci, err
 			}
 			id.output("error", err.Error())
-		case ci.State == provider.CINone && time.Since(started) >= noCI:
+		case ci.State == tracker.CINone:
 			id.output("text", "no CI for this repository")
 			return ci, nil
-		case ci.State == provider.CIFailed || ci.State == provider.CIBlocked:
+		case ci.State == tracker.CIFailed || ci.State == tracker.CIBlocked:
 			id.output("error", ci.Logs)
 			return ci, nil
-		case ci.State == provider.CIPassed:
-			// Seen twice, because later jobs can take a moment to appear.
-			if passed++; passed > 1 {
-				id.output("text", "passed")
-				return ci, nil
-			}
-		}
-		if err == nil {
+		case ci.State == tracker.CIPassed:
+			id.output("text", "passed")
+			return ci, nil
+		default:
 			errorsInARow = 0
-		}
-		if ci.State != provider.CIPassed {
-			passed = 0
 		}
 		select {
 		case <-limited.Done():
@@ -254,10 +276,11 @@ func (j *job) waitForCI(ctx context.Context, sha string) (ci provider.CI, err er
 
 func (j *job) review(ctx context.Context, sha, summary string) (review, error) {
 	var verdict review
-	comments, err := j.provider.Comments(ctx, j.issue, j.change)
+	details, err := j.fresh(ctx, "")
 	if err != nil {
 		return verdict, err
 	}
+	comments := details.Comments
 	if err := j.tree.Stash(ctx); err != nil {
 		return verdict, err
 	}
@@ -347,13 +370,6 @@ func (s step) end(ctx context.Context, err error) {
 	s.loop.Emit(s.event)
 }
 
-// move mirrors progress on the board; it is only for show.
-func (j *job) move(ctx context.Context, column string) {
-	if err := j.provider.MoveCard(ctx, j.issue, column); err != nil && ctx.Err() == nil {
-		j.loop.log("%s: card not moved to %q: %v", j.issue.ID(), column, err)
-	}
-}
-
 const maxComment = 60_000 // GitHub refuses more than 65536 characters
 
 var (
@@ -397,16 +413,23 @@ func (j *job) post(ctx context.Context, state State, sha string, round int, body
 	body = defuseMentions(body)
 	marker := Marker{State: state, SHA: sha, Round: round, Seen: j.seen}
 	body += "\n\n" + marker.String()
-	if err := j.provider.Comment(ctx, j.issue, body); err != nil {
+	column := ""
+	if state != ChangesRequested {
+		column = tracker.InReview
+	}
+	limited, cancel := tracker.Within(ctx, j.timeout())
+	defer cancel()
+	if err := j.tracker.Comment(limited, j.issue, body, column); err != nil {
 		j.unposted = body
 		return fmt.Errorf("comment: %w", err)
 	}
+	j.loop.remember(j.issue.ID(), marker)
 	j.loop.log("%s: %s", j.issue.ID(), state)
-	if state != ChangesRequested {
-		j.move(ctx, provider.InReview)
-	}
 	return nil
 }
+
+// recording bounds writing down how a failed or aborted run ended.
+const recording = 5 * time.Minute
 
 // finish records how a run ended if it did not end with a verdict. It reports
 // false if a comment is still to be written, which is then in unposted.
@@ -424,15 +447,15 @@ func (j *job) finish(ctx context.Context, err error) bool {
 	if j.unposted != "" && !errors.Is(cause, errAbort) {
 		return false // a verdict that only needs writing
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), recording)
 	defer cancel()
 	message := "⚠️ The run failed:\n\n```\n" + err.Error() + "\n```\n\n_Comment to retry._"
 	if errors.Is(cause, errAbort) {
 		message = "⏹️ The run was aborted.\n\n_Comment to resume._"
 		// What was said during the run is part of why it was aborted, so it
 		// must not start the next one.
-		if comments, err := j.provider.Comments(ctx, j.issue, j.change); err == nil {
-			j.seen = Infer(Facts{Comments: comments}).Seen
+		if details, err := j.look(ctx, ""); err == nil {
+			j.seen = Infer(Facts{Comments: details.Comments}).Seen
 		}
 	}
 	if postErr := j.post(ctx, NeedsHuman, "", j.decision.Round, message); postErr != nil {

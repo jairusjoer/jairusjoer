@@ -3,13 +3,12 @@ package protocol
 
 // Config is the server's configuration, as stored and as served.
 type Config struct {
-	Assignee     string `json:"assignee"` // empty: the CLI's user
+	Assignee     string `json:"assignee"` // empty: the signed-in user
 	TriggerLabel string `json:"triggerLabel"`
 	MaxRounds    int    `json:"maxRounds"`
 	Parallel     int    `json:"parallel"`
 	Timeout      string `json:"timeout"`
 	Harness      string `json:"harness"`
-	Provider     string `json:"provider"`
 	Scope        string `json:"scope"`
 }
 

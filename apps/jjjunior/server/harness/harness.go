@@ -16,6 +16,9 @@ type Request struct {
 	Prompt       string
 	Schema       json.RawMessage // JSON schema of the result
 	ReadOnly     bool
+	// Tracker reads and writes issues instead of code: it may use the service's
+	// CLI and MCP servers, but not edit files.
+	Tracker bool
 }
 
 // Event is a piece of agent output, or the call's token count.

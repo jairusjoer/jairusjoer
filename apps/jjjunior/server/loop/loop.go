@@ -14,7 +14,7 @@ import (
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/config"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/git"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/harness"
-	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/tracker"
 )
 
 // Why a run's context was cancelled.
@@ -24,18 +24,20 @@ var (
 	errShutdown   = errors.New("the server is stopping")
 )
 
-// Loop polls the provider and runs agents on issues. Everything it knows is in
-// memory and rebuilt from the provider.
+// Git keeps clones and worktrees apart by this name.
+const space = "tracker"
+
+// Loop checks for issues and runs agents on them. Everything it knows is in
+// memory and rebuilt from the issues.
 type Loop struct {
 	Config    func() protocol.Config
-	Providers map[string]provider.Provider
+	Tracker   func(harness.Harness) tracker.Tracker
 	Harnesses map[string]harness.Harness
 	Git       *git.Git
 	Emit      func(protocol.Event)
 
-	Interval   time.Duration // between polls
-	CIInterval time.Duration // between CI checks
-	NoCI       time.Duration // without a pipeline, the repository has no CI
+	Interval   time.Duration // between polls, each of which is an agent call
+	CIInterval time.Duration // before asking again about unfinished CI
 
 	wake chan struct{}
 	runs sync.WaitGroup
@@ -43,6 +45,7 @@ type Loop struct {
 	mu      sync.Mutex
 	running map[string]*job
 	failed  map[string]unrecorded // runs whose comment could not be written
+	posted  map[string]string     // the marker last written per issue
 	issues  []protocol.Issue
 	problem string // why the last poll failed
 	steps   int
@@ -56,12 +59,12 @@ type unrecorded struct {
 }
 
 // New returns a loop with the fixed intervals.
-func New(cfg func() protocol.Config, providers map[string]provider.Provider, harnesses map[string]harness.Harness,
+func New(cfg func() protocol.Config, t func(harness.Harness) tracker.Tracker, harnesses map[string]harness.Harness,
 	g *git.Git, emit func(protocol.Event)) *Loop {
 	return &Loop{
-		Config: cfg, Providers: providers, Harnesses: harnesses, Git: g, Emit: emit,
-		Interval: time.Minute, CIInterval: 20 * time.Second, NoCI: 3 * time.Minute,
-		wake: make(chan struct{}, 1), running: map[string]*job{}, failed: map[string]unrecorded{},
+		Config: cfg, Tracker: t, Harnesses: harnesses, Git: g, Emit: emit,
+		Interval: 15 * time.Minute, CIInterval: 20 * time.Second,
+		wake: make(chan struct{}, 1), running: map[string]*job{}, failed: map[string]unrecorded{}, posted: map[string]string{},
 	}
 }
 
@@ -186,19 +189,48 @@ func (l *Loop) poll(ctx context.Context) {
 		l.fail(nil)
 		return
 	}
-	p := l.Providers[c.Provider]
-	assignee := c.Assignee
-	if assignee == "" {
-		var err error
-		if assignee, err = p.User(ctx); err != nil {
-			l.fail(fmt.Errorf("who am I: %w", err))
-			return
+	h := l.Harnesses[c.Harness]
+	if h == nil || h.Available() != nil {
+		return // Status says why
+	}
+	t := l.Tracker(h)
+
+	// Taken before asking: a run that ends during the call is not in the answer
+	// yet, and must not be started again from it.
+	l.mu.Lock()
+	busy := maps.Clone(l.running)
+	l.mu.Unlock()
+
+	refs, err := l.Git.Worktrees(space)
+	if err != nil {
+		l.logError("list worktrees: %v", err)
+	}
+	q := tracker.Query{Assignee: c.Assignee, Label: c.TriggerLabel, Scope: c.Scope}
+	watched := map[string]bool{}
+	watch := func(issue tracker.Issue) {
+		if !watched[issue.ID()] {
+			watched[issue.ID()] = true
+			q.Watch = append(q.Watch, tracker.Issue{Repo: issue.Repo, Number: issue.Number})
 		}
 	}
-	found, err := p.Issues(ctx, c.Scope, assignee, c.TriggerLabel)
+	for _, ref := range refs {
+		watch(tracker.Issue{Repo: ref.Repo, Number: ref.Number})
+	}
+	for _, j := range busy {
+		watch(j.issue)
+	}
+
+	l.log("checking for issues")
+	limited, cancel := tracker.Within(ctx, timeout(c))
+	defer cancel()
+	snapshot, err := t.Poll(limited, q)
 	if err != nil {
-		l.fail(fmt.Errorf("list issues: %w", err))
+		l.fail(fmt.Errorf("check for issues: %w", err))
 		return
+	}
+	assignee := c.Assignee
+	if assignee == "" {
+		assignee = snapshot.User
 	}
 
 	previous := map[string]protocol.Issue{}
@@ -208,45 +240,51 @@ func (l *Loop) poll(ctx context.Context) {
 	var issues []protocol.Issue
 	var problem error
 	eligible := map[string]bool{}
-	for _, issue := range found {
-		if !issue.Eligible(assignee, c.TriggerLabel) {
+	for _, found := range snapshot.Issues {
+		issue, id := found.Issue, found.Issue.ID()
+		// The agent answered, so what it was asked for is checked again.
+		if !issue.Eligible(assignee, c.TriggerLabel) || !inScope(issue.Repo, c.Scope) {
 			continue
 		}
-		eligible[issue.ID()] = true
-		// Asked before the facts are fetched: a run that ends in between has
-		// already written its marker by the time they are read.
-		if _, running := l.job(issue.ID()); running {
-			entry, known := previous[issue.ID()]
+		eligible[id] = true
+		if _, running := busy[id]; running {
+			entry, known := previous[id]
 			if !known {
-				entry = protocol.Issue{ID: issue.ID(), Title: issue.Title, URL: issue.URL}
+				entry = protocol.Issue{ID: id, Title: issue.Title, URL: issue.URL}
 			}
 			issues = append(issues, entry)
 			continue
 		}
-		change, decision, err := l.look(ctx, p, issue)
-		if err != nil {
-			problem = fmt.Errorf("%s: %w", issue.ID(), err)
-			continue
-		}
-		entry := protocol.Issue{ID: issue.ID(), Title: issue.Title, URL: issue.URL, Lane: string(decision.Lane), Round: decision.Round}
-		if change != nil {
-			entry.ChangeURL = change.URL
+		decision := Infer(Facts{Closed: issue.Closed, Change: found.Change, Comments: found.Comments})
+		entry := protocol.Issue{ID: id, Title: issue.Title, URL: issue.URL, Lane: string(decision.Lane), Round: decision.Round}
+		if found.Change != nil {
+			entry.ChangeURL = found.Change.URL
 		}
 		issues = append(issues, entry)
-		if previous[entry.ID].Lane != entry.Lane {
-			l.log("%s → %s (%s)", entry.ID, decision.Lane, decision.Action)
+		if previous[id].Lane != entry.Lane {
+			l.log("%s → %s (%s)", id, decision.Lane, decision.Action)
 		}
-		if l.retryComment(ctx, p, issue, change, decision) {
+		if l.retryComment(ctx, c, t, found, decision) || decision.Action == Wait {
 			continue
 		}
-		if decision.Action != Wait {
-			l.start(ctx, c, p, issue, change, decision)
+		// Acting on an answer that lacks what was just written would repeat
+		// the run over and over.
+		if l.forgotten(id, found.Comments) {
+			problem = fmt.Errorf("%s: the agent did not report jjjunior's last comment, so the issue is left alone", id)
+			continue
 		}
+		l.start(ctx, c, t, h, issue, found.Change, decision)
 	}
 	l.publish(issues)
-	l.abortIneligible(ctx, c, p, assignee, eligible)
-	l.cleanUp(ctx, c.Provider, p, eligible)
+	l.abortIneligible(c, assignee, busy, eligible, snapshot.Watched)
+	l.cleanUp(ctx, refs, snapshot.Watched)
 	l.fail(problem)
+}
+
+// timeout is the configured limit of one agent call, validated when saved.
+func timeout(c protocol.Config) time.Duration {
+	d, _ := time.ParseDuration(c.Timeout)
+	return d
 }
 
 func (l *Loop) publish(issues []protocol.Issue) {
@@ -255,26 +293,31 @@ func (l *Loop) publish(issues []protocol.Issue) {
 	l.issues = issues
 }
 
-// look gathers the facts about an issue and infers its lane.
-func (l *Loop) look(ctx context.Context, p provider.Provider, issue provider.Issue) (*provider.Change, Decision, error) {
-	change, err := p.FindChange(ctx, issue.Repo, git.Branch(issue.Number))
-	if err != nil {
-		return nil, Decision{}, err
-	}
-	comments, err := p.Comments(ctx, issue, change)
-	if err != nil {
-		return nil, Decision{}, err
-	}
-	return change, Infer(Facts{Closed: issue.Closed, Change: change, Comments: comments}), nil
+func (l *Loop) remember(id string, marker Marker) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.posted[id] = marker.String()
 }
 
-// start runs an issue in the background if there is a free slot and a harness.
-func (l *Loop) start(ctx context.Context, c protocol.Config, p provider.Provider, issue provider.Issue,
-	change *provider.Change, decision Decision) {
-	h := l.Harnesses[c.Harness]
-	if h == nil || h.Available() != nil {
-		return
-	}
+// written reports whether one of the comments is jjjunior's with that marker.
+func written(comments []tracker.Comment, marker string) bool {
+	return slices.ContainsFunc(comments, func(c tracker.Comment) bool {
+		m, ok := parseMarker(c.Body)
+		return ok && c.Own && m.String() == marker
+	})
+}
+
+// forgotten reports whether the comments lack the one last written.
+func (l *Loop) forgotten(id string, comments []tracker.Comment) bool {
+	l.mu.Lock()
+	marker, ok := l.posted[id]
+	l.mu.Unlock()
+	return ok && !written(comments, marker)
+}
+
+// start runs an issue in the background if there is a free slot.
+func (l *Loop) start(ctx context.Context, c protocol.Config, t tracker.Tracker, h harness.Harness, issue tracker.Issue,
+	change *tracker.Change, decision Decision) {
 	id := issue.ID()
 
 	l.mu.Lock()
@@ -284,7 +327,7 @@ func (l *Loop) start(ctx context.Context, c protocol.Config, p provider.Provider
 	}
 	// Cancelled only with a reason, so that a run knows why it is ending.
 	ctx, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
-	j := &job{loop: l, config: c, provider: p, harness: h, issue: issue, change: change, decision: decision, seen: decision.Seen, cancel: cancel}
+	j := &job{loop: l, config: c, tracker: t, harness: h, issue: issue, change: change, decision: decision, seen: decision.Seen, cancel: cancel}
 	l.running[id] = j
 	l.runs.Go(func() {
 		defer cancel(nil)
@@ -301,39 +344,31 @@ func (l *Loop) start(ctx context.Context, c protocol.Config, p provider.Provider
 
 // retryComment writes a comment that failed earlier, and reports whether the
 // issue has to wait for that.
-func (l *Loop) retryComment(ctx context.Context, p provider.Provider, issue provider.Issue, change *provider.Change, decision Decision) bool {
-	id := issue.ID()
+func (l *Loop) retryComment(ctx context.Context, c protocol.Config, t tracker.Tracker, found tracker.Found, decision Decision) bool {
+	id := found.Issue.ID()
 	l.mu.Lock()
-	pending, found := l.failed[id]
+	pending, ok := l.failed[id]
 	l.mu.Unlock()
-	if !found {
+	if !ok {
 		return false
 	}
-	// Something new was said, or the comment arrived after all.
+	marker, _ := parseMarker(pending.comment) // jjjunior wrote it
+	// Something new was said, or the comment arrived after all: a call can fail
+	// after the service has saved it.
 	replaced := decision.Seen.After(pending.seen)
-	outdated := replaced || decision.Action == Wait
+	outdated := replaced || decision.Action == Wait || written(found.Comments, marker.String())
 	if !outdated {
-		// A call can fail after the provider has saved the comment.
-		comments, err := p.Comments(ctx, issue, change)
-		if err != nil {
-			l.logError("%s: %v", id, err)
-			return true
+		column := ""
+		if marker.State != ChangesRequested {
+			column = tracker.InReview
 		}
-		arrived := slices.ContainsFunc(comments, func(c provider.Comment) bool {
-			return c.Own && strings.TrimSpace(c.Body) == strings.TrimSpace(pending.comment)
-		})
-		if arrived {
-			outdated = true
-		} else if err := p.Comment(ctx, issue, pending.comment); err != nil {
+		limited, cancel := tracker.Within(ctx, timeout(c))
+		defer cancel()
+		if err := t.Comment(limited, found.Issue, pending.comment, column); err != nil {
 			l.logError("%s: comment: %v", id, err)
 			return true
 		}
-	}
-	// The run that could not comment did not get to move the card either.
-	if marker, ok := parseMarker(pending.comment); ok && !replaced && marker.State != ChangesRequested {
-		if err := p.MoveCard(ctx, issue, provider.InReview); err != nil {
-			l.log("%s: card not moved to %q: %v", id, provider.InReview, err)
-		}
+		l.remember(id, marker)
 	}
 	l.mu.Lock()
 	delete(l.failed, id)
@@ -342,20 +377,16 @@ func (l *Loop) retryComment(ctx context.Context, p provider.Provider, issue prov
 }
 
 // abortIneligible stops the runs of issues that dropped out of the list.
-func (l *Loop) abortIneligible(ctx context.Context, c protocol.Config, p provider.Provider, assignee string, eligible map[string]bool) {
-	l.mu.Lock()
-	jobs := maps.Clone(l.running)
-	l.mu.Unlock()
-	for id, j := range jobs {
-		if eligible[id] && j.config.Provider == c.Provider {
+func (l *Loop) abortIneligible(c protocol.Config, assignee string, busy map[string]*job, eligible map[string]bool, watched []tracker.Issue) {
+	for id, j := range busy {
+		if eligible[id] {
 			continue
 		}
-		// Lists can lag behind, so ask about the issue itself before aborting.
-		if j.config.Provider == c.Provider {
-			issue, err := p.Issue(ctx, j.issue.Repo, j.issue.Number)
-			if err != nil || issue.Eligible(assignee, c.TriggerLabel) && inScope(issue.Repo, c.Scope) {
-				continue
-			}
+		// Lists can be incomplete, so only what was said about the issue itself
+		// counts.
+		i := slices.IndexFunc(watched, func(w tracker.Issue) bool { return w.ID() == id })
+		if i < 0 || watched[i].Eligible(assignee, c.TriggerLabel) && inScope(j.issue.Repo, c.Scope) {
+			continue
 		}
 		l.log("%s: aborting, %v", id, errIneligible)
 		j.cancel(errIneligible)
@@ -368,18 +399,11 @@ func inScope(repo, scope string) bool {
 }
 
 // cleanUp removes the worktrees of closed issues.
-func (l *Loop) cleanUp(ctx context.Context, space string, p provider.Provider, eligible map[string]bool) {
-	refs, err := l.Git.Worktrees(space)
-	if err != nil {
-		l.logError("list worktrees: %v", err)
-	}
+func (l *Loop) cleanUp(ctx context.Context, refs []git.Ref, watched []tracker.Issue) {
 	for _, ref := range refs {
-		id := provider.Issue{Repo: ref.Repo, Number: ref.Number}.ID()
-		if _, running := l.job(id); running || eligible[id] {
-			continue
-		}
-		issue, err := p.Issue(ctx, ref.Repo, ref.Number)
-		if err != nil || !issue.Closed {
+		id := tracker.Issue{Repo: ref.Repo, Number: ref.Number}.ID()
+		closed := slices.ContainsFunc(watched, func(i tracker.Issue) bool { return i.ID() == id && i.Closed })
+		if _, running := l.job(id); running || !closed {
 			continue
 		}
 		if err := l.Git.Remove(ctx, space, ref); err != nil {

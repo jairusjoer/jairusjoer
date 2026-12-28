@@ -25,7 +25,7 @@ import (
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/git"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/harness"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/loop"
-	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/tracker"
 )
 
 func main() {
@@ -64,8 +64,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return err
 	}
 
-	providers, harnesses := provider.All(), harness.All()
-	store, err := config.Load(*configPath, slices.Sorted(maps.Keys(providers)), slices.Sorted(maps.Keys(harnesses)))
+	harnesses := harness.All()
+	store, err := config.Load(*configPath, slices.Sorted(maps.Keys(harnesses)))
 	if err != nil {
 		return err
 	}
@@ -76,7 +76,10 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 	defer unlock()
 
 	hub := api.NewHub()
-	l := loop.New(store.Get, providers, harnesses, &git.Git{Root: dir}, func(e protocol.Event) {
+	ask := func(h harness.Harness) tracker.Tracker {
+		return tracker.Agent{Harness: h, Dir: filepath.Join(dir, "tracker")}
+	}
+	l := loop.New(store.Get, ask, harnesses, &git.Git{Root: dir}, func(e protocol.Event) {
 		hub.Publish(e)
 		print(out, e)
 	})

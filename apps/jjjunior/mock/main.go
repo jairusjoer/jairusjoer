@@ -21,7 +21,6 @@ import (
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/git"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/harness"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/loop"
-	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
 )
 
 func main() {
@@ -45,26 +44,31 @@ func run(ctx context.Context, socket string, every time.Duration) error {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 
-	providers, harnesses := provider.All(), harness.All()
-	store, err := config.Load(filepath.Join(dir, "config.json"), slices.Sorted(maps.Keys(providers)), slices.Sorted(maps.Keys(harnesses)))
+	harnesses := harness.All()
+	store, err := config.Load(filepath.Join(dir, "config.json"), slices.Sorted(maps.Keys(harnesses)))
 	if err != nil {
 		return err
 	}
 	c := store.Get()
-	c.Provider, c.Scope, c.Harness = "github", "demo/repo", "claude"
+	c.Scope, c.Harness = "demo/repo", "claude"
 	if err := store.Save(c); err != nil {
 		return err
 	}
 
 	hub := api.NewHub()
 	seed(hub)
-	l := loop.New(store.Get, providers, harnesses, &git.Git{Root: dir}, hub.Publish)
+	l := loop.New(store.Get, nil, harnesses, &git.Git{Root: dir}, hub.Publish)
 
 	// Cancelled by an abort, like a real run.
 	work, abort := context.WithCancel(ctx)
 	defer abort()
 	mux := http.NewServeMux()
 	mux.Handle("/", api.Handler(store, l, hub))
+	// This loop never polls, so checking now is only said.
+	mux.HandleFunc("POST /refresh", func(w http.ResponseWriter, _ *http.Request) {
+		hub.Publish(protocol.Event{Type: protocol.Output, Kind: "log", Text: "checking for issues"})
+		w.WriteHeader(http.StatusNoContent)
+	})
 	mux.HandleFunc("POST /issues/{id}/abort", func(w http.ResponseWriter, r *http.Request) {
 		if r.PathValue("id") != live.Issue {
 			http.Error(w, "no run for this issue", http.StatusNotFound)

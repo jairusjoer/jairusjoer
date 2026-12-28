@@ -47,10 +47,9 @@ func number(name, hint string, of func(*protocol.Config) *int) field {
 }
 
 var fields = []field{
-	text("provider", "gitlab or github", func(c *protocol.Config) *string { return &c.Provider }),
-	text("scope", "GitLab group, or GitHub owner or owner/repo", func(c *protocol.Config) *string { return &c.Scope }),
+	text("scope", "group, owner or repository path", func(c *protocol.Config) *string { return &c.Scope }),
 	text("harness", "claude or opencode", func(c *protocol.Config) *string { return &c.Harness }),
-	text("assignee", "empty: the CLI's user", func(c *protocol.Config) *string { return &c.Assignee }),
+	text("assignee", "empty: the signed-in user", func(c *protocol.Config) *string { return &c.Assignee }),
 	text("triggerLabel", "label that opts an issue in", func(c *protocol.Config) *string { return &c.TriggerLabel }),
 	number("maxRounds", "CI fixes per round, and review rounds", func(c *protocol.Config) *int { return &c.MaxRounds }),
 	number("parallel", "runs at once", func(c *protocol.Config) *int { return &c.Parallel }),

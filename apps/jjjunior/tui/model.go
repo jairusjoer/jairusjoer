@@ -26,6 +26,7 @@ type (
 	}
 	statusTickMsg struct{}
 	abortedMsg    struct{ err error }
+	refreshedMsg  struct{ err error }
 )
 
 // maxLines bounds the memory of a long-running step.
@@ -46,19 +47,20 @@ func (s *step) append(lines ...string) {
 }
 
 type keyMap struct {
-	up, down, focus, scroll, ends, follow, abort, config, quit key.Binding
+	up, down, focus, scroll, ends, follow, abort, refresh, config, quit key.Binding
 }
 
 var keys = keyMap{
-	up:     key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "up")),
-	down:   key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "down")),
-	focus:  key.NewBinding(key.WithKeys("tab", "enter", "left", "right", "h", "l"), key.WithHelp("tab", "switch pane")),
-	scroll: key.NewBinding(key.WithKeys("pgup", "pgdown", "ctrl+u", "ctrl+d"), key.WithHelp("pgup/pgdn", "scroll")),
-	ends:   key.NewBinding(key.WithKeys("g", "G", "home", "end"), key.WithHelp("g/G", "top/bottom")),
-	follow: key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "follow")),
-	abort:  key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "abort")),
-	config: key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "config")),
-	quit:   key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
+	up:      key.NewBinding(key.WithKeys("up", "k"), key.WithHelp("↑/k", "up")),
+	down:    key.NewBinding(key.WithKeys("down", "j"), key.WithHelp("↓/j", "down")),
+	focus:   key.NewBinding(key.WithKeys("tab", "enter", "left", "right", "h", "l"), key.WithHelp("tab", "switch pane")),
+	scroll:  key.NewBinding(key.WithKeys("pgup", "pgdown", "ctrl+u", "ctrl+d"), key.WithHelp("pgup/pgdn", "scroll")),
+	ends:    key.NewBinding(key.WithKeys("g", "G", "home", "end"), key.WithHelp("g/G", "top/bottom")),
+	follow:  key.NewBinding(key.WithKeys("f"), key.WithHelp("f", "follow")),
+	abort:   key.NewBinding(key.WithKeys("x"), key.WithHelp("x", "abort")),
+	refresh: key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "check now")),
+	config:  key.NewBinding(key.WithKeys("c"), key.WithHelp("c", "config")),
+	quit:    key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "quit")),
 }
 
 type model struct {
@@ -143,6 +145,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.reset()
 	case disconnectedMsg:
 		m.connected = false
+	case refreshedMsg:
+		if msg.err != nil {
+			m.notice = "check: " + msg.err.Error()
+		}
 	case statusMsg:
 		if msg.err == nil {
 			m.status = msg.status
@@ -235,6 +241,8 @@ func (m *model) press(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case key.Matches(msg, keys.config):
 		return m.openForm()
+	case key.Matches(msg, keys.refresh):
+		return func() tea.Msg { return refreshedMsg{m.client.refresh()} }
 	case key.Matches(msg, keys.abort):
 		issue := m.current().issue
 		switch {

@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,7 +17,7 @@ import (
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/protocol"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/git"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/harness"
-	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/tracker"
 )
 
 func TestMain(m *testing.M) {
@@ -39,15 +40,15 @@ func sh(dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// fake is a provider whose repository is a local bare one.
+// fake is a tracker whose repository is a local bare one.
 type fake struct {
 	mu       sync.Mutex
 	origin   string
-	issues   []provider.Issue
-	comments map[int][]provider.Comment
+	issues   []tracker.Issue
+	comments map[int][]tracker.Comment
 	changes  map[string]bool // branch → open
 	created  int
-	ci       []provider.CI // answers in turn; passed once used up
+	ci       []tracker.CI // answers in turn; passed once used up
 	fail     map[string]error
 	moves    []string
 	clock    int
@@ -63,8 +64,8 @@ func newFake(t *testing.T) *fake {
 	sh(seed, "commit", "--allow-empty", "-m", "init")
 	sh(seed, "push", origin, "main")
 	return &fake{
-		origin: origin, comments: map[int][]provider.Comment{}, changes: map[string]bool{}, fail: map[string]error{},
-		issues: []provider.Issue{{Repo: "g/p", Number: 1, Title: "Do it", Body: "please", Assignees: []string{"me"}, Labels: []string{"jjjunior"}}},
+		origin: origin, comments: map[int][]tracker.Comment{}, changes: map[string]bool{}, fail: map[string]error{},
+		issues: []tracker.Issue{{Repo: "g/p", Number: 1, Title: "Do it", Body: "please", Assignees: []string{"me"}, Labels: []string{"jjjunior"}}},
 	}
 }
 
@@ -75,7 +76,7 @@ func (f *fake) lock(method string) (func(), error) {
 
 func (f *fake) add(number int, body string, own bool) {
 	f.clock++
-	f.comments[number] = append(f.comments[number], provider.Comment{Author: "me", Own: own, Body: body, CreatedAt: time.Unix(int64(f.clock), 0)})
+	f.comments[number] = append(f.comments[number], tracker.Comment{Author: "me", Own: own, Body: body, CreatedAt: time.Unix(int64(f.clock), 0)})
 }
 
 func (f *fake) say(body string) {
@@ -96,47 +97,39 @@ func (f *fake) posted() []string {
 	return out
 }
 
-func (f *fake) User(context.Context) (string, error) {
-	done, err := f.lock("User")
+func (f *fake) Poll(_ context.Context, q tracker.Query) (tracker.Snapshot, error) {
+	done, err := f.lock("Poll")
 	defer done()
-	return "me", err
-}
-
-func (f *fake) Issues(context.Context, string, string, string) ([]provider.Issue, error) {
-	done, err := f.lock("Issues")
-	defer done()
-	var open []provider.Issue
+	s := tracker.Snapshot{User: "me"}
 	for _, i := range f.issues {
 		if !i.Closed {
-			open = append(open, i)
+			s.Issues = append(s.Issues, tracker.Found{
+				Issue: i, Change: f.change(git.Branch(i.Number)), Comments: slices.Clone(f.comments[i.Number]),
+			})
+		}
+		if slices.ContainsFunc(q.Watch, func(w tracker.Issue) bool { return w.ID() == i.ID() }) {
+			s.Watched = append(s.Watched, i)
 		}
 	}
-	return open, err
+	return s, err
 }
 
-func (f *fake) Issue(_ context.Context, _ string, number int) (provider.Issue, error) {
-	done, err := f.lock("Issue")
+func (f *fake) Look(_ context.Context, i tracker.Issue, column string) (tracker.Details, error) {
+	done, err := f.lock("Look")
 	defer done()
-	return f.issues[number-1], err
+	f.move(column)
+	return tracker.Details{
+		Title: i.Title, Body: f.issues[i.Number-1].Body, Repo: tracker.Repo{CloneURL: f.origin, DefaultBranch: "main"},
+		Change: f.change(git.Branch(i.Number)), MergedHead: f.merged, Comments: slices.Clone(f.comments[i.Number]),
+	}, err
 }
 
-func (f *fake) Repo(context.Context, string) (provider.Repo, error) {
-	done, err := f.lock("Repo")
-	defer done()
-	return provider.Repo{CloneURL: f.origin, DefaultBranch: "main"}, err
-}
-
-func (f *fake) Comments(_ context.Context, i provider.Issue, _ *provider.Change) ([]provider.Comment, error) {
-	done, err := f.lock("Comments")
-	defer done()
-	return append([]provider.Comment{}, f.comments[i.Number]...), err
-}
-
-func (f *fake) Comment(_ context.Context, i provider.Issue, body string) error {
+func (f *fake) Comment(_ context.Context, i tracker.Issue, body, column string) error {
 	done, err := f.lock("Comment")
 	defer done()
 	if err == nil {
 		f.add(i.Number, body, true)
+		f.move(column)
 		if f.lost {
 			err = errors.New("response lost")
 		}
@@ -144,37 +137,24 @@ func (f *fake) Comment(_ context.Context, i provider.Issue, body string) error {
 	return err
 }
 
-func (f *fake) MoveCard(_ context.Context, _ provider.Issue, column string) error {
-	done, err := f.lock("MoveCard")
-	defer done()
-	f.moves = append(f.moves, column)
-	return err
+func (f *fake) move(column string) {
+	if column != "" {
+		f.moves = append(f.moves, column)
+	}
 }
 
-func (f *fake) change(branch string) *provider.Change {
+func (f *fake) change(branch string) *tracker.Change {
 	if !f.changes[branch] {
 		return nil
 	}
-	return &provider.Change{Number: 7, URL: "https://example.com/7", Head: sh(f.origin, "rev-parse", branch)}
+	return &tracker.Change{Number: 7, URL: "https://example.com/7", Head: sh(f.origin, "rev-parse", branch)}
 }
 
-func (f *fake) FindChange(_ context.Context, _, branch string) (*provider.Change, error) {
-	done, err := f.lock("FindChange")
-	defer done()
-	return f.change(branch), err
-}
-
-func (f *fake) MergedHead(context.Context, string, string, string) (string, error) {
-	done, err := f.lock("MergedHead")
-	defer done()
-	return f.merged, err
-}
-
-func (f *fake) EnsureChange(_ context.Context, _ provider.Issue, branch, _ string) (provider.Change, error) {
-	done, err := f.lock("EnsureChange")
+func (f *fake) Open(_ context.Context, _ tracker.Issue, branch, _ string) (tracker.Change, error) {
+	done, err := f.lock("Open")
 	defer done()
 	if err != nil {
-		return provider.Change{}, err
+		return tracker.Change{}, err
 	}
 	if !f.changes[branch] {
 		f.changes[branch] = true
@@ -183,11 +163,11 @@ func (f *fake) EnsureChange(_ context.Context, _ provider.Issue, branch, _ strin
 	return *f.change(branch), nil
 }
 
-func (f *fake) CI(context.Context, string, provider.Change) (provider.CI, error) {
+func (f *fake) CI(context.Context, string, tracker.Change) (tracker.CI, error) {
 	done, err := f.lock("CI")
 	defer done()
 	if err != nil || len(f.ci) == 0 {
-		return provider.CI{State: provider.CIPassed}, err
+		return tracker.CI{State: tracker.CIPassed}, err
 	}
 	next := f.ci[0]
 	f.ci = f.ci[1:]
@@ -265,7 +245,7 @@ type world struct {
 
 func newWorld(t *testing.T) *world {
 	w := &world{t: t, fake: newFake(t), agent: &agent{}, config: protocol.Config{
-		TriggerLabel: "jjjunior", MaxRounds: 3, Parallel: 2, Timeout: "1m", Provider: "fake", Scope: "g", Harness: "fake",
+		TriggerLabel: "jjjunior", MaxRounds: 3, Parallel: 2, Timeout: "1m", Scope: "g", Harness: "fake",
 	}}
 	w.start(&git.Git{Root: t.TempDir()})
 	return w
@@ -277,12 +257,12 @@ func (w *world) start(g *git.Git) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		return w.config
-	}, map[string]provider.Provider{"fake": w.fake}, map[string]harness.Harness{"fake": w.agent}, g, func(e protocol.Event) {
+	}, func(harness.Harness) tracker.Tracker { return w.fake }, map[string]harness.Harness{"fake": w.agent}, g, func(e protocol.Event) {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		w.events = append(w.events, e)
 	})
-	w.loop.CIInterval, w.loop.NoCI = time.Millisecond, 5*time.Millisecond
+	w.loop.CIInterval = time.Millisecond
 }
 
 func (w *world) set(change func(*protocol.Config)) {

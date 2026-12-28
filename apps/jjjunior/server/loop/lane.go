@@ -5,7 +5,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/tracker"
 )
 
 // Lane is where an issue stands.
@@ -33,8 +33,8 @@ const (
 // Facts is everything observable about an issue.
 type Facts struct {
 	Closed   bool
-	Change   *provider.Change // nil if there is none
-	Comments []provider.Comment
+	Change   *tracker.Change // nil if there is none
+	Comments []tracker.Comment
 }
 
 // Decision is the lane of an issue and what follows from it.
@@ -50,7 +50,7 @@ type Decision struct {
 func Infer(facts Facts) Decision {
 	comments := slices.Clone(facts.Comments)
 	// Issue and review comments arrive as separate lists.
-	slices.SortStableFunc(comments, func(a, b provider.Comment) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	slices.SortStableFunc(comments, func(a, b tracker.Comment) int { return a.CreatedAt.Compare(b.CreatedAt) })
 
 	var last, review *Marker
 	var seen time.Time

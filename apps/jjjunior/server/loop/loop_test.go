@@ -3,6 +3,7 @@ package loop
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,7 +13,8 @@ import (
 
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/protocol"
 	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/git"
-	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/provider"
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/harness"
+	"github.com/jairusjoer/jairusjoer/apps/jjjunior/server/tracker"
 )
 
 func TestApproved(t *testing.T) {
@@ -51,16 +53,38 @@ func TestApproved(t *testing.T) {
 
 	w.fake.issues[0].Closed = true
 	w.tick()
-	refs, err := w.loop.Git.Worktrees("fake")
+	refs, err := w.loop.Git.Worktrees(space)
 	if err != nil || len(refs) != 0 {
 		t.Fatalf("worktrees %v %v\n%s", refs, err, w.output())
+	}
+}
+
+// The implementer may push and open the change itself, before jjjunior does.
+func TestImplementerPublishes(t *testing.T) {
+	w := newWorld(t)
+	w.agent.implement = func(_ context.Context, dir string) (string, error) {
+		out := w.agent.commit(dir)
+		sh(dir, "push", "origin", "issue-1")
+		w.fake.mu.Lock()
+		defer w.fake.mu.Unlock()
+		w.fake.changes["issue-1"] = true
+		return out, nil
+	}
+	for _, states := range [][]string{{"approved"}, {"approved", "approved"}} { // then rework
+		w.tick()
+		w.expect(states...)
+		head := sh(w.fake.origin, "rev-parse", "issue-1")
+		if w.fake.created != 0 || !strings.Contains(w.last(), "https://example.com/7") || !strings.Contains(w.last(), "sha="+head) {
+			t.Fatalf("changes %d, comment %q", w.fake.created, w.last())
+		}
+		w.fake.say("and again")
 	}
 }
 
 func TestRejectedAndFailedCI(t *testing.T) {
 	w := newWorld(t)
 	w.agent.reviews = []string{rejected}
-	w.fake.ci = []provider.CI{{State: provider.CIRunning}, {State: provider.CIFailed, Logs: "boom"}}
+	w.fake.ci = []tracker.CI{{State: tracker.CIRunning}, {State: tracker.CIFailed, Logs: "boom"}}
 	w.tick()
 	w.expect("changes-requested", "approved")
 	all := strings.Join(w.agent.prompts, "\n")
@@ -78,8 +102,8 @@ func TestCaps(t *testing.T) {
 	w.tick()
 	w.expect("changes-requested", "needs-human")
 
-	failed := provider.CI{State: provider.CIFailed, Logs: "boom"}
-	w.fake.ci = []provider.CI{failed, failed, failed}
+	failed := tracker.CI{State: tracker.CIFailed, Logs: "boom"}
+	w.fake.ci = []tracker.CI{failed, failed, failed}
 	w.fake.say("try again")
 	w.tick()
 	w.expect("changes-requested", "needs-human", "needs-human")
@@ -160,7 +184,7 @@ func TestRestartBeforeTheReview(t *testing.T) {
 	w := newWorld(t)
 	// The server stops after the push, while CI is running.
 	for range 100_000 {
-		w.fake.ci = append(w.fake.ci, provider.CI{State: provider.CIRunning})
+		w.fake.ci = append(w.fake.ci, tracker.CI{State: tracker.CIRunning})
 	}
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -193,7 +217,7 @@ func TestVerdictIsWrittenLater(t *testing.T) {
 	clear(w.fake.fail)
 	w.tick()
 	w.expect("approved")
-	if got := w.fake.moves[len(w.fake.moves)-1]; got != provider.InReview {
+	if got := w.fake.moves[len(w.fake.moves)-1]; got != tracker.InReview {
 		t.Fatal("card left in", got)
 	}
 	w.tick()
@@ -232,7 +256,7 @@ func TestReopenedIssueStartsOverFromAKeptBranch(t *testing.T) {
 	}
 
 	w.fake.changes["issue-1"] = false
-	w.fake.fail["MergedHead"] = errors.New("merged unknown")
+	w.fake.fail["Look"] = errors.New("unreadable")
 	w.fake.say("again")
 	w.tick()
 	w.expect("approved", "approved", "needs-human")
@@ -276,7 +300,7 @@ func TestRunningIssueSurvivesAnIncompleteConfig(t *testing.T) {
 
 func TestBlockedCI(t *testing.T) {
 	w := newWorld(t)
-	w.fake.ci = []provider.CI{{State: provider.CIBlocked, Logs: "manual job"}}
+	w.fake.ci = []tracker.CI{{State: tracker.CIBlocked, Logs: "manual job"}}
 	w.tick()
 	w.expect("needs-human")
 	if !strings.Contains(w.last(), "manual job") || len(w.agent.prompts) != 1 {
@@ -290,11 +314,11 @@ func TestFailedStepsAreNotAborted(t *testing.T) {
 			w.agent.implement = func(context.Context, string) (string, error) { return "", errors.New("crashed") }
 		},
 		"CI verdict": func(w *world) {
-			w.fake.ci = []provider.CI{{State: provider.CIBlocked}}
+			w.fake.ci = []tracker.CI{{State: tracker.CIBlocked}}
 		},
 		"CI": func(w *world) {
 			w.config.Timeout = "1s"
-			w.fake.ci = slices.Repeat([]provider.CI{{State: provider.CIRunning}}, 5000)
+			w.fake.ci = slices.Repeat([]tracker.CI{{State: tracker.CIRunning}}, 5000)
 		},
 	} {
 		w := newWorld(t)
@@ -332,8 +356,8 @@ func TestAbortReplacesAnUnwrittenVerdict(t *testing.T) {
 	w := newWorld(t)
 	ctx, cancel := context.WithCancelCause(context.Background())
 	cancel(errAbort)
-	issue := provider.Issue{Repo: "g/p", Number: 1}
-	j := &job{loop: w.loop, provider: w.fake, issue: issue, unposted: "verdict"}
+	issue := tracker.Issue{Repo: "g/p", Number: 1}
+	j := &job{loop: w.loop, config: w.config, tracker: w.fake, issue: issue, unposted: "verdict"}
 	if !j.finish(ctx, errors.New("comment: interrupted")) {
 		t.Fatal("verdict kept for later")
 	}
@@ -371,19 +395,10 @@ func TestCodeKeepsItsText(t *testing.T) {
 		t.Error(got)
 	}
 	// An agent reading it back sees what was written.
-	prompt := task(provider.Issue{}, provider.Repo{}, []provider.Comment{{Body: got + "\n\u200b/close"}})
+	prompt := task(tracker.Issue{}, tracker.Repo{}, []tracker.Comment{{Body: got + "\n\u200b/close"}})
 	if strings.ContainsRune(prompt, 0x200b) || !strings.Contains(prompt, "ask @dev") {
 		t.Error(prompt)
 	}
-}
-
-func TestShortTimeoutWithoutCI(t *testing.T) {
-	w := newWorld(t)
-	w.config.Timeout = "2s"
-	w.fake.ci = slices.Repeat([]provider.CI{{State: provider.CINone}}, 5000)
-	w.loop.NoCI = time.Minute
-	w.tick()
-	w.expect("approved")
 }
 
 func TestQuickActionsAreDefused(t *testing.T) {
@@ -416,13 +431,13 @@ func TestFailures(t *testing.T) {
 		"no commit":      {func(w *world) { w.agent.implement = answer(`{"status":"done","summary":"hm"}`, nil) }, "without a new commit"},
 		"no verdict":     {func(w *world) { w.agent.reviews = []string{`{}`} }, "approved is missing"},
 		"clone":          {func(w *world) { w.fake.origin += "-gone" }, "git clone"},
-		"repo":           {func(w *world) { w.fake.fail["Repo"] = errors.New("no repo") }, "no repo"},
-		"change":         {func(w *world) { w.fake.fail["EnsureChange"] = errors.New("no change") }, "no change"},
+		"unreadable":     {func(w *world) { w.fake.fail["Look"] = errors.New("no access") }, "no access"},
+		"change":         {func(w *world) { w.fake.fail["Open"] = errors.New("no change") }, "no change"},
 		"CI unavailable": {func(w *world) { w.fake.fail["CI"] = errors.New("ci down") }, "ci down"},
 		"CI never ends": {func(w *world) {
 			w.set(func(c *protocol.Config) { c.Timeout = "300ms" })
 			for range 10000 {
-				w.fake.ci = append(w.fake.ci, provider.CI{State: provider.CIRunning})
+				w.fake.ci = append(w.fake.ci, tracker.CI{State: tracker.CIRunning})
 			}
 		}, "CI did not finish within 300ms"},
 		"agent never ends": {func(w *world) {
@@ -449,12 +464,11 @@ func TestFailures(t *testing.T) {
 func TestNoCI(t *testing.T) {
 	w := newWorld(t)
 	for range 1000 {
-		w.fake.ci = append(w.fake.ci, provider.CI{State: provider.CINone})
+		w.fake.ci = append(w.fake.ci, tracker.CI{State: tracker.CINone})
 	}
-	w.fake.fail["MoveCard"] = errors.New("no board")
 	w.tick()
 	w.expect("approved")
-	if !strings.Contains(w.output(), "no CI") || !strings.Contains(w.output(), "card not moved") {
+	if !strings.Contains(w.output(), "no CI") {
 		t.Fatal(w.output())
 	}
 }
@@ -512,20 +526,54 @@ func TestIneligibleAborts(t *testing.T) {
 	}
 }
 
-func TestLaggingListDoesNotAbort(t *testing.T) {
+func TestUnreadIssueIsNotAborted(t *testing.T) {
 	w := blocking(t)
-	issue := w.fake.issues[0]
-	w.fake.mu.Lock()
-	w.fake.issues[0].Assignees = []string{"me"}
-	w.fake.issues = []provider.Issue{issue}
-	w.fake.issues[0].Closed = false
-	w.fake.fail["Issue"] = errors.New("unknown")
-	w.fake.mu.Unlock()
-	w.loop.abortIneligible(context.Background(), w.config, w.fake, "me", map[string]bool{})
+	w.loop.mu.Lock()
+	busy := maps.Clone(w.loop.running)
+	w.loop.mu.Unlock()
+	w.loop.abortIneligible(w.config, "me", busy, map[string]bool{}, nil)
 	if !w.loop.Abort("g/p#1") {
 		t.Fatal("run was gone")
 	}
 	w.loop.runs.Wait()
+}
+
+// An answer without the comment just written would start the same run again.
+func TestForgottenCommentStopsTheIssue(t *testing.T) {
+	w := newWorld(t)
+	w.tick()
+	w.expect("approved")
+	w.fake.comments[1] = nil
+	w.tick()
+	if len(w.agent.prompts) != 2 {
+		t.Fatalf("agents ran again: %d", len(w.agent.prompts))
+	}
+	if s := w.loop.Status(); !strings.Contains(strings.Join(s.Warnings, " "), "left alone") {
+		t.Fatalf("%+v", s)
+	}
+}
+
+// A run that ends while the issues are being read is not in the answer yet.
+func TestRunEndingDuringAPollDoesNotRestart(t *testing.T) {
+	w := blocking(t)
+	w.loop.Tracker = func(harness.Harness) tracker.Tracker { return ending{w.fake, w} }
+	w.tick()
+	w.expect("needs-human")
+	if len(w.agent.prompts) != 1 {
+		t.Fatalf("agents ran again: %d", len(w.agent.prompts))
+	}
+}
+
+type ending struct {
+	*fake
+	w *world
+}
+
+func (e ending) Poll(ctx context.Context, q tracker.Query) (tracker.Snapshot, error) {
+	s, err := e.fake.Poll(ctx, q) // read before the run ends
+	e.w.loop.Abort("g/p#1")
+	e.w.loop.runs.Wait()
+	return s, err
 }
 
 func TestWaitingForSetup(t *testing.T) {
@@ -553,7 +601,7 @@ func TestParallel(t *testing.T) {
 	w.fake.mu.Lock()
 	second := w.fake.issues[0]
 	second.Number = 2
-	w.fake.issues = append(w.fake.issues, second, provider.Issue{Repo: "g/p", Number: 3})
+	w.fake.issues = append(w.fake.issues, second, tracker.Issue{Repo: "g/p", Number: 3})
 	w.fake.mu.Unlock()
 	w.set(func(c *protocol.Config) { c.Parallel = 1 })
 	w.loop.poll(context.Background())
@@ -566,15 +614,13 @@ func TestParallel(t *testing.T) {
 
 func TestPollProblems(t *testing.T) {
 	w := newWorld(t)
-	for _, method := range []string{"User", "Issues", "FindChange", "Comments"} {
-		w.fake.fail = map[string]error{method: errors.New(method + " broke")}
-		w.tick()
-		w.tick()
-		if s := w.loop.Status(); !strings.Contains(strings.Join(s.Warnings, " "), method+" broke") {
-			t.Fatalf("%s: %+v", method, s)
-		}
+	w.fake.fail["Poll"] = errors.New("no access")
+	w.tick()
+	w.tick()
+	if s := w.loop.Status(); !strings.Contains(strings.Join(s.Warnings, " "), "no access") {
+		t.Fatalf("%+v", s)
 	}
-	if strings.Count(w.output(), "Issues broke") != 1 {
+	if strings.Count(w.output(), "no access") != 1 {
 		t.Fatal("logged more than once")
 	}
 	clear(w.fake.fail)
@@ -588,9 +634,9 @@ func TestCleanUpProblems(t *testing.T) {
 	w := newWorld(t)
 	w.tick()
 	w.fake.issues[0].Closed = true
-	dir := filepath.Join(w.loop.Git.Root, "worktrees", "fake", "g", "p", "issue-1")
+	dir := filepath.Join(w.loop.Git.Root, "worktrees", space, "g", "p", "issue-1")
 	w.loop.Git = &git.Git{Root: w.loop.Git.Root}
-	if err := os.Remove(filepath.Join(w.loop.Git.Root, "repos", "fake", "g", "p.config")); err != nil {
+	if err := os.Remove(filepath.Join(w.loop.Git.Root, "repos", space, "g", "p.config")); err != nil {
 		t.Fatal(err)
 	}
 	w.tick()

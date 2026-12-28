@@ -140,7 +140,7 @@ func (m *model) header() string {
 		state = toolStyle.Render(m.spin.View() + " working")
 	}
 	header := " " + brandStyle.Render("JJJUNIOR") + "  " + state
-	// Warnings can carry provider errors, so they are cleaned like output.
+	// Warnings can carry agent errors, so they are cleaned like output.
 	warnings := strings.Join(m.status.Warnings, " · ")
 	if m.notice != "" {
 		warnings = m.notice
@@ -181,7 +181,7 @@ func (m *model) render() string {
 			pane(!m.outputFocus, listWidth, height, list),
 			pane(m.outputFocus, m.width-listWidth, height, title+"\n"+m.view.View()),
 		)
-		bindings = []key.Binding{keys.up, keys.down, keys.focus, keys.abort, keys.config, keys.quit, keys.scroll, keys.follow, keys.ends}
+		bindings = []key.Binding{keys.up, keys.down, keys.focus, keys.abort, keys.refresh, keys.config, keys.quit, keys.scroll, keys.follow, keys.ends}
 	}
 
 	m.help.SetWidth(m.width - 1)

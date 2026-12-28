@@ -81,6 +81,8 @@ func (c *client) abort(issue string) error {
 	return c.call("POST", "/issues/"+url.PathEscape(issue)+"/abort", nil, nil)
 }
 
+func (c *client) refresh() error { return c.call("POST", "/refresh", nil, nil) }
+
 // events calls connected once the stream is open and then handle for every
 // event, until the stream ends.
 func (c *client) events(ctx context.Context, connected func(), handle func(protocol.Event)) error {
