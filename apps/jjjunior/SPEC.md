@@ -30,7 +30,7 @@ The server and TUI are simple, easy to read and use, and well organised, without
 
 - Plain Go and the standard library. The only third-party dependencies are the TUI's Charm libraries.
 - One package per concern, one file per implementation. Code reads top-down: `main.go` wires everything up in one place.
-- Interfaces only where there are two or more implementations (tracker, harness). No dependency injection framework, plugin system or event bus.
+- Interfaces only where there are two or more implementations (harness), or where tests need a fake in place of an agent (tracker). No dependency injection framework, plugin system or event bus.
 - Implementations are listed in a plain map, with no self-registration.
 - No abstraction, option or setting until something needs it.
 - Errors are wrapped with context and returned; they are logged once, at the top.
@@ -200,6 +200,12 @@ Changes `[P]`:
 - Fix the known gap: panes do not follow window resizes inside the Nx TUI.
 
 ## 11. Development and quality
+
+Dependencies:
+
+- **jjjunior runs** `git`, with SSH access to the repositories, and `claude` or `opencode`.
+- **The agents need** a CLI (`glab`, `gh`) or MCP server for the service, whatever the repository needs to test and lint, and `playwright-cli` for front-end work.
+- **Development needs** Go, the Charm libraries, Node, pnpm and Nx, and a Unix shell (`sh`) for the tests.
 
 - `pnpm nx run jjjunior:preview` starts the server and the TUI together, and stops both when the TUI quits; `jjjunior:dev` runs the TUI on made-up runs. `[R]` The TUI must work under Nx's piped stdio (the draft opens the TTY itself).
 - Nx targets: `dev`, `build`, `typecheck` (`go vet`), `test`, so `ci.yml` needs no project-specific edits.
