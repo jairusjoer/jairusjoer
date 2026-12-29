@@ -1,6 +1,7 @@
 package main
 
 import (
+	"image/color"
 	"strings"
 
 	"charm.land/bubbles/v2/key"
@@ -24,7 +25,6 @@ var (
 )
 
 const (
-	headerHeight = 1
 	footerHeight = 1
 	frame        = 2 // top and bottom, or left and right, border
 	padding      = 2
@@ -32,12 +32,12 @@ const (
 
 func (m *model) listWidth() int { return max(24, min(m.width/3, 44)) }
 
-func (m *model) paneHeight() int { return max(frame+2, m.height-headerHeight-footerHeight) }
+func (m *model) paneHeight() int { return max(frame+2, m.height-footerHeight) }
 
 func (m *model) layout() {
 	atBottom := m.view.AtBottom() // somebody reading further up stays there
 	m.view.SetWidth(max(1, m.width-m.listWidth()-frame-padding))
-	m.view.SetHeight(max(1, m.paneHeight()-frame-1)) // one line for the pane title
+	m.view.SetHeight(max(1, m.paneHeight()-frame))
 	m.refresh(atBottom)
 }
 
@@ -80,8 +80,8 @@ func (m *model) duration(s *step) string {
 	return elapsed(s.ended.Sub(s.started))
 }
 
-// line puts the stats of a step at the right of its name.
-func (m *model) line(left string, s *step, width int) string {
+// line puts the stats of a step at the right of its name, joined by fill.
+func (m *model) line(left string, s *step, width int, fill func(int) string) string {
 	var stats []string
 	if s.cost > 0 {
 		stats = append(stats, dollars(s.cost))
@@ -97,7 +97,7 @@ func (m *model) line(left string, s *step, width int) string {
 	right := dimStyle.Render(strings.Join(stats, "  "))
 	space := width - lipgloss.Width(right)
 	left = ansi.Truncate(left, max(0, space-1), "…")
-	return left + strings.Repeat(" ", max(0, space-lipgloss.Width(left))) + right
+	return left + fill(max(0, space-lipgloss.Width(left))) + right
 }
 
 // rows renders the step list; index maps each row to its step, or -1 for an issue header.
@@ -115,7 +115,7 @@ func (m *model) rows(width int) (rows []string, index []int) {
 			marker, style = toolStyle.Render("▌ "), style.Bold(true)
 		}
 		title := style.Render(s.title)
-		rows = append(rows, m.line(marker+m.icon(s.status)+" "+title, s, width))
+		rows = append(rows, m.line(marker+m.icon(s.status)+" "+title, s, width, blank))
 		index = append(index, i)
 	}
 	return rows, index
@@ -142,7 +142,7 @@ func (m *model) click(mouse tea.Mouse) {
 	m.outputFocus = false
 	height := m.paneHeight() - frame
 	_, index := m.rows(m.listWidth() - frame - padding)
-	row := mouse.Y - headerHeight - 1
+	row := mouse.Y - 1
 	if row < 0 || row >= height {
 		return
 	}
@@ -152,32 +152,49 @@ func (m *model) click(mouse tea.Mouse) {
 	}
 }
 
-func pane(focused bool, width, height int, content string) string {
-	style := paneStyle.Width(width).Height(height)
+func blank(n int) string { return strings.Repeat(" ", n) }
+
+func paneColor(focused bool) color.Color {
 	if focused {
-		style = style.BorderForeground(lipgloss.Cyan)
+		return lipgloss.Cyan
 	}
-	return style.Render(content)
+	return lipgloss.BrightBlack
 }
 
-func (m *model) header() string {
+// pane is a box with its title in the upper border. The title may be width-4
+// cells wide.
+func pane(focused bool, width, height int, title, content string) string {
+	color := paneColor(focused)
+	box := paneStyle.Width(width).Height(height).BorderForeground(color).Render(content)
+	_, rest, _ := strings.Cut(box, "\n")
+	border := lipgloss.NewStyle().Foreground(color)
+	title = ansi.Truncate(title, max(0, width-4), "…")
+	line := strings.Repeat("─", max(0, width-4-lipgloss.Width(title)))
+	return border.Render("╭ ") + title + border.Render(" "+line+"╮") + "\n" + rest
+}
+
+// brand is the title of the leftmost pane: the name and what the server does.
+func (m *model) brand() string {
 	state := dimStyle.Render("• watching")
 	switch {
 	case !m.connected:
-		state = errorStyle.Render("✖ waiting for the server…")
+		state = errorStyle.Render("✖ no server")
 	case m.running() > 0:
 		state = toolStyle.Render(m.spin.View() + " working")
 	}
-	header := " " + brandStyle.Render("JJJUNIOR") + "  " + state
+	return brandStyle.Render("JJJUNIOR") + "  " + state
+}
+
+func (m *model) warnings() string {
 	// Warnings can carry agent errors, so they are cleaned like output.
 	warnings := strings.Join(m.status.Warnings, " · ")
 	if m.notice != "" {
 		warnings = m.notice
 	}
-	if warnings != "" {
-		header += "  " + warnStyle.Render("⚠ "+clean(strings.ReplaceAll(warnings, "\n", " ")))
+	if warnings == "" {
+		return ""
 	}
-	return ansi.Truncate(header, m.width, "…")
+	return warnStyle.Render("⚠ "+clean(strings.ReplaceAll(warnings, "\n", " "))) + "  "
 }
 
 func (m *model) render() string {
@@ -189,7 +206,7 @@ func (m *model) render() string {
 	var body string
 	var bindings []key.Binding
 	if m.form != nil {
-		body = pane(true, m.width, height, m.form.view(m.width-frame-padding))
+		body = pane(true, m.width, height, m.brand(), m.form.view(m.width-frame-padding))
 		bindings = []key.Binding{formKeys.up, formKeys.down, formKeys.save, formKeys.back}
 	} else {
 		rows, index := m.rows(listWidth - frame - padding)
@@ -201,22 +218,35 @@ func (m *model) render() string {
 		if s.issue != "" {
 			title += bold.Render(" · " + s.issue)
 		}
-		title = m.line(m.icon(s.status)+" "+title, s, m.view.Width())
+		width := m.width - listWidth
+		if s.status == "" { // the server has no stats
+			title = m.icon(s.status) + " " + title
+		} else {
+			// The stats sit in the border too, so the line runs up to them.
+			rule := lipgloss.NewStyle().Foreground(paneColor(m.outputFocus))
+			title = m.line(m.icon(s.status)+" "+title, s, width-5, func(n int) string {
+				if n < 2 {
+					return blank(n)
+				}
+				return " " + rule.Render(strings.Repeat("─", n-2)) + " "
+			})
+		}
 
 		body = lipgloss.JoinHorizontal(lipgloss.Top,
-			pane(!m.outputFocus, listWidth, height, list),
-			pane(m.outputFocus, m.width-listWidth, height, title+"\n"+m.view.View()),
+			pane(!m.outputFocus, listWidth, height, m.brand(), list),
+			pane(m.outputFocus, width, height, title, m.view.View()),
 		)
 		bindings = []key.Binding{keys.up, keys.down, keys.focus, keys.abort, keys.refresh, keys.config, keys.quit, keys.scroll, keys.follow, keys.ends}
 	}
 
-	m.help.SetWidth(m.width - 1)
-	footer := " " + m.help.ShortHelpView(bindings)
+	warnings := m.warnings()
+	m.help.SetWidth(max(1, m.width-1-lipgloss.Width(warnings)))
+	footer := " " + warnings + m.help.ShortHelpView(bindings)
 	if m.confirmAbort != "" {
 		footer = " " + warnStyle.Render("⚠ Press x again to abort the run of "+m.confirmAbort+".")
 	}
 
-	return strings.Join([]string{m.header(), body, ansi.Truncate(footer, m.width, "…")}, "\n")
+	return body + "\n" + ansi.Truncate(footer, m.width, "…")
 }
 
 func (m *model) View() tea.View {
