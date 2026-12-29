@@ -47,7 +47,7 @@ func TestStash(t *testing.T) {
 	sh(t, root, "init", "-b", "main", human)
 	commit(t, human, "init")
 	sh(t, human, "push", origin, "main")
-	w, err := (&Git{Root: filepath.Join(root, "cache")}).Prepare(ctx, Ref{"g/p", 1}, origin, "main")
+	w, err := (&Git{Root: filepath.Join(root, "cache")}).Prepare(ctx, Ref{"g/p", 1}, []string{origin}, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,14 +97,14 @@ func TestDeletedCloneIsRecovered(t *testing.T) {
 	g := &Git{Root: filepath.Join(root, "cache")}
 	first, second := Ref{"g/p", 1}, Ref{"g/p", 2}
 	for _, ref := range []Ref{first, second} {
-		if _, err := g.Prepare(ctx, ref, origin, "main"); err != nil {
+		if _, err := g.Prepare(ctx, ref, []string{origin}, "main"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	if err := os.RemoveAll(filepath.Join(g.Root, "repos")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := g.Prepare(ctx, first, origin, "main"); err != nil {
+	if _, err := g.Prepare(ctx, first, []string{origin}, "main"); err != nil {
 		t.Fatal(err)
 	}
 	if err := g.Remove(ctx, second); err != nil {
@@ -125,7 +125,7 @@ func TestResolvedMergeIsKept(t *testing.T) {
 	commit(t, human, "init")
 	sh(t, human, "push", origin, "main")
 	g := &Git{Root: filepath.Join(root, "cache")}
-	w, err := g.Prepare(ctx, Ref{"g/p", 1}, origin, "main")
+	w, err := g.Prepare(ctx, Ref{"g/p", 1}, []string{origin}, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestWorktrees(t *testing.T) {
 	if refs, err := g.Worktrees(); err != nil || len(refs) != 0 {
 		t.Fatal(refs, err)
 	}
-	prepare := func() (*Worktree, error) { return g.Prepare(ctx, ref, origin, "main") }
+	prepare := func() (*Worktree, error) { return g.Prepare(ctx, ref, []string{origin}, "main") }
 	w, err := prepare()
 	if err != nil {
 		t.Fatal(err)
@@ -248,7 +248,7 @@ func TestWorktrees(t *testing.T) {
 func TestUnsafePaths(t *testing.T) {
 	g := &Git{Root: t.TempDir()}
 	for _, repo := range []string{"../x", "a//b", ""} {
-		if _, err := g.Prepare(context.Background(), Ref{repo, 1}, "url", "main"); err == nil {
+		if _, err := g.Prepare(context.Background(), Ref{repo, 1}, []string{"url"}, "main"); err == nil {
 			t.Error(repo, "accepted")
 		}
 		if err := g.Remove(context.Background(), Ref{repo, 1}); err == nil {
@@ -273,7 +273,7 @@ func fixture(t *testing.T) (g *Git, origin, root string) {
 func TestAgentsCannotHijackTheServersGit(t *testing.T) {
 	ctx := context.Background()
 	g, origin, root := fixture(t)
-	w, err := g.Prepare(ctx, Ref{"g/p", 1}, origin, "main")
+	w, err := g.Prepare(ctx, Ref{"g/p", 1}, []string{origin}, "main")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -315,7 +315,7 @@ func TestKilledAgentLeftovers(t *testing.T) {
 	ctx := context.Background()
 	g, origin, _ := fixture(t)
 	prepare := func() *Worktree {
-		w, err := g.Prepare(ctx, Ref{"g/p", 1}, origin, "main")
+		w, err := g.Prepare(ctx, Ref{"g/p", 1}, []string{origin}, "main")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -349,7 +349,7 @@ func TestMergedBranchStartsOver(t *testing.T) {
 	ctx := context.Background()
 	g, origin, _ := fixture(t)
 	prepare := func() *Worktree {
-		w, err := g.Prepare(ctx, Ref{"g/p", 1}, origin, "main")
+		w, err := g.Prepare(ctx, Ref{"g/p", 1}, []string{origin}, "main")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -376,7 +376,7 @@ func TestStartOverSurvivesFailureAndInterruption(t *testing.T) {
 	ctx := context.Background()
 	g, origin, _ := fixture(t)
 	prepare := func() *Worktree {
-		w, err := g.Prepare(ctx, Ref{"g/p", 1}, origin, "main")
+		w, err := g.Prepare(ctx, Ref{"g/p", 1}, []string{origin}, "main")
 		if err != nil {
 			t.Fatal(err)
 		}

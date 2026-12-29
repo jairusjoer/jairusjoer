@@ -16,6 +16,26 @@ function go(args, stdout = 'inherit') {
 const exited = (child) =>
   new Promise((resolve) => child.on('error', () => resolve(1)).on('exit', (code) => resolve(code ?? 1)));
 
+// On Windows, Nx starts this script on a console nobody sees, and since the
+// TUI draws on its console itself, it would hang there unseen. Start-Process
+// opens it in a window of its own instead: quitting it or closing that window
+// ends this script, and with it the server.
+function openTui(args) {
+  if (process.platform !== 'win32') return spawn(bin('tui'), args, { stdio: 'inherit' });
+  const quoted = args.map((a) => `'${a}'`).join(',');
+  const list = quoted && ` -ArgumentList ${quoted}`;
+  const command = `$p = Start-Process -FilePath '${bin('tui')}'${list} -PassThru; $p.Id; Wait-Process -Id $p.Id; exit $p.ExitCode`;
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- PowerShell opens the TUI a window of its own
+  return spawn('powershell', ['-NoProfile', '-Command', command], { stdio: 'ignore' });
+}
+
+// Stops the TUI: its window is the PowerShell child tree opened for it.
+const stop = (tui, signal) =>
+  process.platform === 'win32'
+    ? // eslint-disable-next-line sonarjs/no-os-command-from-path -- taskkill ends the TUI's whole window process tree
+      spawn('taskkill', ['/pid', `${tui.pid}`, '/T', '/F'], { stdio: 'ignore' })
+    : tui.kill(signal);
+
 // Runs the TUI against a server in the background, and stops the server with it.
 async function serve(name, logFile, ...tuiArgs) {
   go(['build', '-o', 'dist/', `./${name}`, './tui']);
@@ -30,8 +50,8 @@ async function serve(name, logFile, ...tuiArgs) {
     process.exit(1);
   }
 
-  const tui = spawn(bin('tui'), tuiArgs, { stdio: 'inherit' });
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => tui.kill(signal));
+  const tui = openTui(tuiArgs);
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => stop(tui, signal));
   process.exitCode = await exited(tui);
   server.kill();
   await stopped;

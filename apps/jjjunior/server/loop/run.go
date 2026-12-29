@@ -131,7 +131,7 @@ func (j *job) run(ctx context.Context) error {
 func (j *job) prepare(ctx context.Context, ref git.Ref) (err error) {
 	limited, cancel := context.WithTimeoutCause(ctx, timeout(j.config), fmt.Errorf("the repository was not ready within %s", j.config.Timeout))
 	defer cancel()
-	j.tree, err = j.loop.Git.Prepare(limited, ref, j.repo.CloneURL, j.repo.DefaultBranch)
+	j.tree, err = j.loop.Git.Prepare(limited, ref, j.repo.CloneURLs, j.repo.DefaultBranch)
 	return err
 }
 

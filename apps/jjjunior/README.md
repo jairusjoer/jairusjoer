@@ -16,11 +16,11 @@ jjjunior checks the form of an agent's answer, not whether it is true. See [Secu
 
 ## Setup
 
-Runs on macOS, Linux and Windows (10 1803 or later). You need Go, git and SSH access to your repositories (git clones over SSH).
+Runs on macOS, Linux and Windows (10 1803 or later). You need Go, git and access to your repositories over SSH or HTTPS (git clones over the URL your tracker reports: the SSH one first, then the HTTPS one).
 
 jjjunior only runs the workflow. Reading issues, opening merge or pull requests, watching CI and commenting are done by your harness (`claude` or `opencode`), with whatever CLI (`glab`, `gh`) or MCP server you have set up. jjjunior does not install, configure or sign in to any of them. Set them up for your user rather than for one project: those calls run in an empty directory.
 
-On Windows, install Claude Code natively (`claude.exe`; the npm `.cmd` shim is refused), and load your SSH key into `ssh-agent` and trust the host beforehand: nothing can be asked while jjjunior runs.
+On Windows, install Claude Code natively (`claude.exe`; the npm `.cmd` shim is refused), and, for cloning over SSH, load your SSH key into `ssh-agent` and trust the host beforehand: nothing can be asked while jjjunior runs. Cloning over HTTPS uses your git credential helper instead.
 
 ```sh
 pnpm nx run jjjunior:preview   # server and TUI; quitting the TUI stops both

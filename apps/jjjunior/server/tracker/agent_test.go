@@ -79,11 +79,13 @@ func TestPoll(t *testing.T) {
 }
 
 func TestLook(t *testing.T) {
-	answer := changed(`{"title":"T","body":"D","cloneUrl":"git@host:g/p.git","defaultBranch":"main",CHANGE,"mergedHead":"HEAD",
+	answer := changed(`{"title":"T","body":"D","cloneUrls":["git@host:g/p.git","https://host/g/p.git"],"defaultBranch":"main",CHANGE,"mergedHead":"HEAD",
 		"comments":[{"body":"second","createdAt":"2026-01-02T00:00:00Z"},{"body":"first","createdAt":"2026-01-01T00:00:00Z"}]}`)
 	a, s := agent(t, answer)
 	got, err := a.Look(ctx, issue, InProgress)
-	if err != nil || got.Body != "D" || got.Repo.DefaultBranch != "main" || got.MergedHead != head || got.Comments[0].Body != "first" {
+	if err != nil || got.Body != "D" || got.Repo.DefaultBranch != "main" ||
+		len(got.Repo.CloneURLs) != 2 || got.Repo.CloneURLs[0] != "git@host:g/p.git" ||
+		got.MergedHead != head || got.Comments[0].Body != "first" {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if !strings.Contains(s.req.Prompt, InProgress) {
@@ -92,10 +94,11 @@ func TestLook(t *testing.T) {
 
 	for old, bad := range map[string]string{
 		"git@host:g/p.git": "git@host:other/repo.git",
-		`"main"`:           `"--upload-pack=x"`,
-		`"mergedHead":"`:   `"mergedHead":"-`,
-		`"number":7`:       `"number":0`,
-		`"title"`:          `"error":"cut off","title"`,
+		`["git@host:g/p.git","https://host/g/p.git"]`: `[]`,
+		`"main"`:         `"--upload-pack=x"`,
+		`"mergedHead":"`: `"mergedHead":"-`,
+		`"number":7`:     `"number":0`,
+		`"title"`:        `"error":"cut off","title"`,
 	} {
 		a, _ := agent(t, strings.Replace(answer, old, bad, 1))
 		if _, err := a.Look(ctx, issue, ""); err == nil {
