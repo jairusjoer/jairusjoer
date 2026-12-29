@@ -78,6 +78,8 @@ func (l *Loop) poll(ctx context.Context) {
 		issue, id := found.Issue, found.Issue.ID()
 		// The agent answered, so what it was asked for is checked again.
 		if !issue.Eligible(assignee, c.TriggerLabel) || !inScope(issue.Repo, c.Scope) {
+			l.log("%s: skipped, not open, in %s, assigned to %s and labelled %s (assignees %q, labels %q)",
+				id, c.Scope, assignee, c.TriggerLabel, issue.Assignees, issue.Labels)
 			continue
 		}
 		eligible[id] = true
@@ -103,7 +105,7 @@ func (l *Loop) poll(ctx context.Context) {
 		}
 		// Acting on an answer that lacks what was just written would repeat
 		// the run over and over.
-		if l.forgotten(id, found.Comments) {
+		if l.forgotten(id, decision.Seen, found.Comments) {
 			problem = fmt.Errorf("%s: the agent did not report jjjunior's last comment, so the issue is left alone", id)
 			continue
 		}
@@ -130,7 +132,7 @@ func (l *Loop) publish(issues []protocol.Issue) {
 func (l *Loop) remember(id string, marker Marker) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.posted[id] = marker.String()
+	l.posted[id] = marker
 }
 
 // written reports whether one of the comments is jjjunior's with that marker.
@@ -141,12 +143,13 @@ func written(comments []tracker.Comment, marker string) bool {
 	})
 }
 
-// forgotten reports whether the comments lack the one last written.
-func (l *Loop) forgotten(id string, comments []tracker.Comment) bool {
+// forgotten reports whether the comments lack the one last written, with nothing
+// said since: something new releases the issue, as the comment may be deleted.
+func (l *Loop) forgotten(id string, seen time.Time, comments []tracker.Comment) bool {
 	l.mu.Lock()
 	marker, ok := l.posted[id]
 	l.mu.Unlock()
-	return ok && !written(comments, marker)
+	return ok && !written(comments, marker.String()) && !seen.Truncate(time.Millisecond).After(marker.Seen)
 }
 
 // start runs an issue in the background if there is a free slot.
@@ -236,7 +239,7 @@ func inScope(repo, scope string) bool {
 func (l *Loop) cleanUp(ctx context.Context, refs []git.Ref, watched []tracker.Issue) {
 	for _, ref := range refs {
 		id := tracker.Issue{Repo: ref.Repo, Number: ref.Number}.ID()
-		closed := slices.ContainsFunc(watched, func(i tracker.Issue) bool { return i.ID() == id && i.Closed })
+		closed := slices.ContainsFunc(watched, func(i tracker.Issue) bool { return strings.EqualFold(i.ID(), id) && i.Closed })
 		if !closed || l.isRunning(id) {
 			continue
 		}

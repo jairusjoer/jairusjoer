@@ -42,7 +42,7 @@ type Loop struct {
 	mu      sync.Mutex
 	running map[string]*job
 	failed  map[string]unrecorded // runs whose comment could not be written
-	posted  map[string]string     // the marker last written per issue
+	posted  map[string]Marker     // the marker last written per issue
 	issues  []protocol.Issue
 	problem string // why the last poll failed
 	steps   int
@@ -61,7 +61,7 @@ func New(cfg func() protocol.Config, t func(harness.Harness) tracker.Tracker, ha
 	return &Loop{
 		Config: cfg, Tracker: t, Harnesses: harnesses, Git: g, Emit: emit,
 		Interval: 15 * time.Minute, CIInterval: 20 * time.Second,
-		wake: make(chan struct{}, 1), running: map[string]*job{}, failed: map[string]unrecorded{}, posted: map[string]string{},
+		wake: make(chan struct{}, 1), running: map[string]*job{}, failed: map[string]unrecorded{}, posted: map[string]Marker{},
 	}
 }
 

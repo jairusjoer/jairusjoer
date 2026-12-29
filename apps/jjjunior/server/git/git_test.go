@@ -414,3 +414,74 @@ func TestStartOverSurvivesFailureAndInterruption(t *testing.T) {
 		t.Fatal("stuck with the merged commits", err)
 	}
 }
+
+func TestDeletedRemoteBranchStartsOver(t *testing.T) {
+	ctx := context.Background()
+	g, origin, _ := fixture(t)
+	w, err := g.Prepare(ctx, Ref{"g/p", 1}, []string{origin}, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Pushed by the agent itself, so never recorded, then squash-merged and deleted.
+	commit(t, w.Dir, "merged")
+	merged, _ := w.Head(ctx)
+	if w, err = g.Prepare(ctx, Ref{"g/p", 1}, []string{origin}, "main"); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.StartOver(ctx, "main", merged); err != nil {
+		t.Fatal(err)
+	}
+	if has, err := w.HasCommits(ctx, "origin/main"); has || err != nil {
+		t.Fatal(has, err)
+	}
+}
+
+func TestLostBranchIsRecreated(t *testing.T) {
+	ctx := context.Background()
+	g, origin, _ := fixture(t)
+	prepare := func() *Worktree {
+		w, err := g.Prepare(ctx, Ref{"g/p", 1}, []string{origin}, "main")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	w := prepare()
+	commit(t, w.Dir, "mine")
+	sh(t, w.Dir, "branch", "-m", "feat/x")
+	head, _ := w.Head(ctx)
+	if now, _ := prepare().Head(ctx); now != head {
+		t.Fatal("lost the renamed branch's commit")
+	}
+	if err := w.Push(ctx); err != nil {
+		t.Fatal(err)
+	}
+	sh(t, w.Dir, "switch", "-c", "elsewhere", "origin/main")
+	sh(t, w.Dir, "branch", "-D", "issue-1")
+	if now, _ := prepare().Head(ctx); now != head {
+		t.Fatal("not started from the pushed branch")
+	}
+	if err := w.OnBranch(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestConfigNamedRepositories(t *testing.T) {
+	ctx := context.Background()
+	g, origin, _ := fixture(t)
+	prepare := func(repo string) {
+		if _, err := g.Prepare(ctx, Ref{repo, 1}, []string{origin}, "main"); err != nil {
+			t.Fatal(repo, err)
+		}
+	}
+	prepare("g/p")
+	// A clone from before the configuration was renamed.
+	clone := filepath.Join(g.Root, "repos", "g", "p")
+	if err := os.Rename(pristine(clone), clone+".config"); err != nil {
+		t.Fatal(err)
+	}
+	prepare("g/p")
+	for _, repo := range []string{"g/p.config", "g/p.partial", "g/p"} {
+		prepare(repo)
+	}
+}

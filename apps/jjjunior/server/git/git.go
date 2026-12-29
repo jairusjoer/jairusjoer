@@ -96,7 +96,7 @@ func (g *Git) Prepare(ctx context.Context, ref Ref, urls []string, base string) 
 
 	if !exists(filepath.Join(clone, ".git")) {
 		// Clone aside first, so that an interrupted clone is never used.
-		partial := clone + ".partial"
+		partial := clone + ".partial.git"
 		if len(urls) == 0 {
 			return nil, fmt.Errorf("no clone URL for %s", ref.Repo)
 		}
@@ -125,6 +125,13 @@ func (g *Git) Prepare(ctx context.Context, ref Ref, urls []string, base string) 
 			return nil, err
 		}
 		if err := os.Rename(partial, clone); err != nil {
+			return nil, err
+		}
+	}
+	// Clones made before kept their configuration as clone.config, which can also
+	// be another repository's clone, a directory.
+	if info, err := os.Stat(clone + ".config"); err == nil && info.Mode().IsRegular() && !exists(pristine(clone)) {
+		if err := os.Rename(clone+".config", pristine(clone)); err != nil {
 			return nil, err
 		}
 	}

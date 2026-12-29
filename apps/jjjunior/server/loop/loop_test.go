@@ -636,7 +636,7 @@ func TestCleanUpProblems(t *testing.T) {
 	w.fake.issues[0].Closed = true
 	dir := filepath.Join(w.loop.Git.Root, "worktrees", "g", "p", "issue-1")
 	w.loop.Git = &git.Git{Root: w.loop.Git.Root}
-	if err := os.Remove(filepath.Join(w.loop.Git.Root, "repos", "g", "p.config")); err != nil {
+	if err := os.Remove(filepath.Join(w.loop.Git.Root, "repos", "g", "p.config.git")); err != nil {
 		t.Fatal(err)
 	}
 	w.tick()
@@ -675,4 +675,39 @@ func TestLongCommentsAreCut(t *testing.T) {
 		t.Fatalf("%d", len(body))
 	}
 	w.expect("needs-human")
+}
+
+func TestDeletedCommentIsReleasedByFeedback(t *testing.T) {
+	w := newWorld(t)
+	w.tick()
+	w.expect("approved")
+	w.fake.mu.Lock()
+	w.fake.comments[1] = nil
+	w.fake.mu.Unlock()
+	w.tick() // the answer lacks the marker, and nothing new was said
+	w.expect()
+	w.fake.say("try again")
+	w.tick()
+	w.expect("approved")
+}
+
+func TestCommentDuringTheCIWaitReachesTheNextAgent(t *testing.T) {
+	w := newWorld(t)
+	w.fake.changes["issue-1"] = true
+	sh(w.fake.origin, "branch", "issue-1", "main")
+	w.fake.ci = []tracker.CI{{State: tracker.CIRunning}, {State: tracker.CIPassed}}
+	w.loop.CIInterval = 100 * time.Millisecond
+	done := make(chan struct{})
+	go func() { w.tick(); close(done) }()
+	for waiting := false; !waiting; {
+		time.Sleep(time.Millisecond)
+		w.fake.mu.Lock()
+		waiting = len(w.fake.ci) == 1
+		w.fake.mu.Unlock()
+	}
+	w.fake.say("a correction")
+	<-done
+	if len(w.agent.prompts) != 1 || !strings.Contains(w.agent.prompts[0], "a correction") {
+		t.Fatalf("prompts %q", w.agent.prompts)
+	}
 }

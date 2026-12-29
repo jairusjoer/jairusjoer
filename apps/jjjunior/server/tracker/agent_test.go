@@ -34,10 +34,10 @@ func agent(t *testing.T, answer string) (Agent, *scripted) {
 var (
 	ctx   = context.Background()
 	head  = strings.Repeat("a", 40)
-	issue = Issue{Repo: "g/p", Number: 4, Title: "T"}
+	issue = Issue{Repo: "g/p", Number: 4, Title: "T", URL: "https://host/g/p/-/issues/4"}
 )
 
-const change = `"change":{"number":7,"url":"https://x/7","head":"HEAD"}`
+const change = `"change":{"number":7,"url":"https://x/7","head":"HEAD","sourceRepo":"g/p"}`
 
 func changed(answer string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(answer, "CHANGE", change), "HEAD", head)
@@ -65,7 +65,7 @@ func TestPoll(t *testing.T) {
 		`nope`:                                  "not valid",
 		`{}`:                                    "who is signed in",
 		`{"user":"me","issues":[{"number":4}]}`: "invalid issue",
-		`{"user":"me","issues":[{"repo":"g/p","number":4,"change":{"number":1,"head":"-x"}}]}`: "invalid change",
+		`{"user":"me","issues":[{"repo":"g/p","number":4,"change":{"number":1,"head":"-x","sourceRepo":"g/p"}}]}`: "invalid change",
 	} {
 		a, _ := agent(t, answer)
 		if _, err := a.Poll(ctx, Query{}); err == nil || !strings.Contains(err.Error(), want) {
@@ -112,9 +112,48 @@ func TestCloneURLs(t *testing.T) {
 		"git@host:g/p.git": true, "ssh://git@host:22/G/P": true, "https://host/g/p.git": true,
 		"ext::sh -c x /g/p": false, "file:///g/p": false, "/g/p": false, "git@host:g/pp.git": false,
 	} {
-		if clonedFrom(url, "g/p") != want {
+		if clonedFrom(url, issue) != want {
 			t.Error(url)
 		}
+	}
+	for url, want := range map[string]bool{
+		"ssh://git@ssh.host:443/g/p.git": true, "git@evil.example:g/p.git": false, "https://evil.example/g/p": false,
+		"https://host.evil.example/g/p": false, "https://host@evil.example/g/p": false, "https://evilhost/g/p": false,
+		"git@-oproxycommand=x:g/p": false, "https://host/other/g/p": false, "git@host:other/g/p": false,
+		"https://host/g/p?x=1": false,
+	} {
+		if clonedFrom(url, issue) != want {
+			t.Error(url)
+		}
+	}
+	below := Issue{Repo: "g/p", URL: "https://host/gitlab/g/p/-/issues/4"}
+	if !clonedFrom("https://host/gitlab/g/p.git", below) || !clonedFrom("git@host:g/p.git", below) || clonedFrom("https://host/x/g/p", below) {
+		t.Error("a service below a path")
+	}
+	if clonedFrom("git@host:g/p.git", Issue{Repo: "g/p"}) {
+		t.Error("an issue without a URL")
+	}
+}
+
+func TestForksAndSpelling(t *testing.T) {
+	answer := changed(`{"user":"me","issues":[{"repo":"G/P","number":4,CHANGE}],"watched":[{"repo":"G/p","number":4}]}`)
+	a, _ := agent(t, answer)
+	got, err := a.Poll(ctx, Query{})
+	if err != nil || got.Issues[0].ID() != "g/p#4" || got.Watched[0].ID() != "g/p#4" || got.Issues[0].Change == nil {
+		t.Fatalf("%+v %v", got, err)
+	}
+	fork := func(s string) string { return strings.Replace(s, `"sourceRepo":"g/p"`, `"sourceRepo":"stranger/p"`, 1) }
+	a, _ = agent(t, fork(answer))
+	if got, err := a.Poll(ctx, Query{}); err != nil || got.Issues[0].Change != nil {
+		t.Fatal("a fork's change in the poll", err)
+	}
+	a, _ = agent(t, fork(changed(`{"cloneUrls":["git@host:g/p.git"],"defaultBranch":"main",CHANGE}`)))
+	if got, err := a.Look(ctx, issue, ""); err != nil || got.Change != nil {
+		t.Fatal("a fork's change in the issue", err)
+	}
+	a, _ = agent(t, fork(changed(`{CHANGE}`)))
+	if _, err := a.Open(ctx, issue, "issue-4", "main"); err == nil {
+		t.Fatal("opened a fork's change")
 	}
 }
 

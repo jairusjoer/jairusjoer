@@ -68,8 +68,16 @@ func (w *Worktree) StartOver(ctx context.Context, base, merged string) error {
 	if err != nil || tip == head {
 		return err
 	}
-	// Pushed first: if that fails, nothing has changed here either.
 	ref := "refs/heads/" + w.Branch
+	// With the remote branch deleted there is nothing to push over.
+	if _, err := run(ctx, w.Dir, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+w.Branch); err != nil {
+		if _, err := run(ctx, w.Dir, "reset", "--hard", "origin/"+base); err != nil {
+			return err
+		}
+		_, err := run(ctx, w.Dir, "update-ref", "-d", w.pushedRef())
+		return err
+	}
+	// Pushed first: if that fails, nothing has changed here either.
 	if _, err := run(ctx, w.Dir, "push", "--force-with-lease="+ref+":"+merged, "origin", "origin/"+base+":"+ref); err != nil {
 		return err
 	}
@@ -127,7 +135,16 @@ func (w *Worktree) update(ctx context.Context, base, remote string, pushed bool)
 		return err
 	}
 	if current != w.Branch {
-		if _, err := run(ctx, w.Dir, "switch", w.Branch); err != nil {
+		args := []string{"switch", w.Branch}
+		// An agent may have renamed or deleted it.
+		if _, err := run(ctx, w.Dir, "rev-parse", "--verify", "--quiet", "refs/heads/"+w.Branch); err != nil {
+			start := "HEAD"
+			if pushed {
+				start = remote
+			}
+			args = []string{"switch", "--no-track", "-c", w.Branch, start}
+		}
+		if _, err := run(ctx, w.Dir, args...); err != nil {
 			return err
 		}
 	}

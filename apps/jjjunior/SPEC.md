@@ -128,7 +128,7 @@ jjjunior reaches issues, PRs/MRs and CI only through the harness: each operation
 | CI      | after every push                    | wait for CI; state and failed job logs         |
 | comment | at the end of a round or run        | post the comment, move the card                |
 
-`[P]` Answers are checked before use: shape, commit SHAs, branch names, that the clone URLs are the issue's repository, and that listed issues are eligible and in scope. What they say cannot be checked. If the answer to a poll lacks the marker jjjunior just wrote, the issue is left alone instead of being run again.
+`[P]` Answers are checked before use: shape, commit SHAs, branch names, that the clone URLs are the issue's repository on the issue's host or a subdomain of it, that a change's branch is not in a fork, and that listed issues are eligible and in scope. What they say cannot be checked. If the answer to a poll lacks the marker jjjunior just wrote, the issue is left alone instead of being run again, until a human says something new.
 
 Calls run in an empty directory, so the CLI or MCP server has to be set up for the user, not for one project.
 

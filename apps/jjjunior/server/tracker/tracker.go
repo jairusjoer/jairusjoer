@@ -50,6 +50,8 @@ type Change struct {
 	Number int
 	URL    string
 	Head   string // commit SHA
+	// SourceRepo is the full path of the repository the source branch is in.
+	SourceRepo string
 }
 
 // Repo is what is needed to clone a repository and branch off it.

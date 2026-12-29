@@ -91,6 +91,7 @@ func (j *job) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		j.details = nil // the wait can be long, so the next agent reads the issue again
 		if ci.State == tracker.CIBlocked {
 			return j.post(ctx, NeedsHuman, sha, round, fmt.Sprintf("⏸️ CI needs you: %s\n\n%s\n\n_Comment to continue._", ci.Logs, j.change.URL))
 		}

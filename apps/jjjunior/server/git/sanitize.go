@@ -21,8 +21,9 @@ func orphaned(dir string) bool {
 	return found && errors.Is(err, fs.ErrNotExist)
 }
 
-// pristine is where the clone's configuration is kept as git wrote it.
-func pristine(clone string) string { return clone + ".config" }
+// pristine is where the clone's configuration is kept as git wrote it. No
+// repository's name may end in ".git", so it is never another one's clone.
+func pristine(clone string) string { return clone + ".config.git" }
 
 // Sanitize undoes what an agent may have changed in the repository's metadata
 // and would take effect when the server runs git: remotes, filters and where

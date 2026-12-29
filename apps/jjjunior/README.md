@@ -16,7 +16,7 @@ jjjunior checks the form of an agent's answer, not whether it is true. See [Secu
 
 ## Setup
 
-Runs on macOS, Linux and Windows (10 1803 or later). You need Go, git and access to your repositories over SSH or HTTPS (git clones over the URL your tracker reports: the SSH one first, then the HTTPS one).
+Runs on macOS, Linux and Windows (10 1803 or later). You need Go, git and access to your repositories over SSH or HTTPS (git clones over the URL your tracker reports: the SSH one first, then the HTTPS one; both must be on the issue's host or a subdomain of it).
 
 jjjunior only runs the workflow. Reading issues, opening merge or pull requests, watching CI and commenting are done by your harness (`claude` or `opencode`), with whatever CLI (`glab`, `gh`) or MCP server you have set up. jjjunior does not install, configure or sign in to any of them. Set them up for your user rather than for one project: those calls run in an empty directory.
 

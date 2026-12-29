@@ -5,8 +5,13 @@ const (
 	changeSchema = `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["number", "url", "head"],
-  "properties": {"number": {"type": "integer"}, "url": {"type": "string"}, "head": {"type": "string"}}
+  "required": ["number", "url", "head", "sourceRepo"],
+  "properties": {
+    "number": {"type": "integer"},
+    "url": {"type": "string"},
+    "head": {"type": "string"},
+    "sourceRepo": {"type": "string", "description": "full path of the repository the source branch is in"}
+  }
 }`
 
 	pollSchema = `{
@@ -14,7 +19,7 @@ const (
   "additionalProperties": false,
   "required": ["user", "issues", "watched", "error"],
   "properties": {
-    "user": {"type": "string"},
+    "user": {"type": "string", "description": "username (login handle), not display name"},
     "issues": {
       "type": "array",
       "items": {
@@ -27,7 +32,7 @@ const (
           "title": {"type": "string"},
           "url": {"type": "string"},
           "closed": {"type": "boolean"},
-          "assignees": {"type": "array", "items": {"type": "string"}},
+          "assignees": {"type": "array", "items": {"type": "string", "description": "username (login handle)"}},
           "labels": {"type": "array", "items": {"type": "string"}},
           "change": ` + changeSchema + `,
           "comments": {
@@ -56,7 +61,7 @@ const (
           "repo": {"type": "string"},
           "number": {"type": "integer"},
           "closed": {"type": "boolean"},
-          "assignees": {"type": "array", "items": {"type": "string"}},
+          "assignees": {"type": "array", "items": {"type": "string", "description": "username (login handle)"}},
           "labels": {"type": "array", "items": {"type": "string"}}
         }
       }
