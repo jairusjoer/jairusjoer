@@ -257,11 +257,14 @@ func TestNarrowListKeepsTheName(t *testing.T) {
 	e.Tokens, e.Cost = 12_345, 0.42
 	drive(m, e)
 	expect(t, m, "implement")
-	if strings.Contains(ansi.Strip(m.render()), "$0.42") {
-		t.Fatal("cost is not dropped")
+	if n := strings.Count(ansi.Strip(m.render()), "$0.42"); n != 1 {
+		t.Fatal("the cost belongs in the pane title only:", n)
 	}
 	drive(m, tea.WindowSizeMsg{Width: 132, Height: 20})
 	expect(t, m, "implement", "$0.42  12.3k")
+	if n := strings.Count(ansi.Strip(m.render()), "$0.42  12.3k"); n != 2 {
+		t.Fatal("not in both the list and the pane title:", n)
+	}
 }
 
 func TestConfig(t *testing.T) {
