@@ -57,6 +57,6 @@ type Event struct {
 	Started int64  `json:"started,omitempty"` // step
 	Ended   int64  `json:"ended,omitempty"`   // step
 	Step    string `json:"step,omitempty"`    // output
-	Kind    string `json:"kind,omitempty"`    // output: text, tool, result, log, error
+	Kind    string `json:"kind,omitempty"`    // output: text, tool, result, success, log, error, aborted
 	Text    string `json:"text,omitempty"`    // output
 }

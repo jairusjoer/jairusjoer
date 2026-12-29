@@ -43,6 +43,19 @@ type Decision struct {
 	Seen     time.Time // newest human comment
 }
 
+// phrase says in plain words what the server does about the issue.
+func (d Decision) phrase() string {
+	switch {
+	case d.Action == Wait:
+		return "waiting for you"
+	case d.Action == Verify:
+		return "verifying"
+	case d.Lane == Rework:
+		return "reworking"
+	}
+	return "implementing"
+}
+
 // Infer derives the lane from facts alone. The first matching rule wins.
 func Infer(facts Facts) Decision {
 	comments := slices.Clone(facts.Comments)

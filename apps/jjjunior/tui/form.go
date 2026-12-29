@@ -157,7 +157,18 @@ func (f *form) view(width int) string {
 	}
 	fmt.Fprintf(&b, "\n%s", dimStyle.Render(fields[f.focused].hint))
 	if f.message != "" {
-		fmt.Fprintf(&b, "\n\n%s", warnStyle.Render(clean(f.message)))
+		fmt.Fprintf(&b, "\n\n%s", message(clean(f.message)))
 	}
 	return b.String()
+}
+
+// message marks the form's state; anything it does not know is an error.
+func message(text string) string {
+	switch text {
+	case "loading…", "saving…":
+		return dimStyle.Render("• " + text)
+	case "saved":
+		return okStyle.Render("✔ " + text)
+	}
+	return errorStyle.Render("✖ " + text)
 }

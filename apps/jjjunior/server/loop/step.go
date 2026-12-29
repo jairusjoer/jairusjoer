@@ -35,11 +35,12 @@ func (s step) output(kind, text string) {
 func (s step) end(ctx context.Context, err error) {
 	s.event.Status, s.event.Ended = protocol.Done, time.Now().UnixMilli()
 	if err != nil {
-		s.output("error", err.Error())
+		kind := "error"
 		s.event.Status = protocol.Failed
 		if ctx.Err() != nil {
-			s.event.Status = protocol.Aborted
+			kind, s.event.Status = "aborted", protocol.Aborted
 		}
+		s.output(kind, err.Error())
 	}
 	s.loop.Emit(s.event)
 }
