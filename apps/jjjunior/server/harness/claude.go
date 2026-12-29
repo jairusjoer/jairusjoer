@@ -47,6 +47,7 @@ type claudeLine struct {
 		CacheWrite int `json:"cacheCreationInputTokens"`
 		Output     int `json:"outputTokens"`
 	} `json:"modelUsage"`
+	TotalCost        float64         `json:"total_cost_usd"` // on the result line
 	IsError          bool            `json:"is_error"`
 	Result           string          `json:"result"`
 	StructuredOutput json.RawMessage `json:"structured_output"`
@@ -88,6 +89,7 @@ func (Claude) Run(ctx context.Context, req Request, events chan<- Event) (Result
 	var last claudeLine
 	// A message spans several lines, each repeating its usage.
 	used, total := map[string]int{}, 0
+	cost := 0.0 // only result lines report it
 	_, err := proc.Run(ctx, proc.Cmd{Dir: req.Dir, Stdin: req.Prompt, Line: func(line string) {
 		var l claudeLine
 		if json.Unmarshal([]byte(line), &l) != nil {
@@ -101,7 +103,11 @@ func (Claude) Run(ctx context.Context, req Request, events chan<- Event) (Result
 				sum += u.Input + u.CacheWrite + u.Output
 			}
 			if sum > 0 {
-				events <- Event{Kind: "tokens", Tokens: sum}
+				total = sum
+			}
+			cost = max(cost, l.TotalCost)
+			if total > 0 || cost > 0 {
+				events <- Event{Kind: "tokens", Tokens: total, Cost: cost}
 			}
 			return
 		}
@@ -109,7 +115,7 @@ func (Claude) Run(ctx context.Context, req Request, events chan<- Event) (Result
 		if n := u.Input + u.CacheWrite + u.Output; n != used[l.Message.ID] {
 			total += n - used[l.Message.ID]
 			used[l.Message.ID] = n
-			events <- Event{Kind: "tokens", Tokens: total}
+			events <- Event{Kind: "tokens", Tokens: total, Cost: cost}
 		}
 		var blocks []claudeBlock
 		if json.Unmarshal(l.Message.Content, &blocks) != nil {

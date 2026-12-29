@@ -31,6 +31,7 @@ type opencodeLine struct {
 				Write int `json:"write"`
 			} `json:"cache"`
 		} `json:"tokens"` // of one step
+		Cost  float64 `json:"cost"` // of one step, in US dollars
 		State struct {
 			Input  map[string]any `json:"input"`
 			Output string         `json:"output"`
@@ -83,7 +84,7 @@ func (OpenCode) Run(ctx context.Context, req Request, events chan<- Event) (Resu
 
 	var answer strings.Builder // text of the latest step
 	var failure string
-	total := 0
+	total, cost := 0, 0.0
 	_, err = proc.Run(ctx, proc.Cmd{
 		Dir:   req.Dir,
 		Stdin: prompt,
@@ -111,9 +112,9 @@ func (OpenCode) Run(ctx context.Context, req Request, events chan<- Event) (Resu
 			case "step_finish":
 				failure = "" // a step that finished has recovered from earlier errors
 				t := l.Part.Tokens
-				if n := t.Input + t.Output + t.Reasoning + t.Cache.Write; n > 0 {
-					total += n
-					events <- Event{Kind: "tokens", Tokens: total}
+				if n := t.Input + t.Output + t.Reasoning + t.Cache.Write; n > 0 || l.Part.Cost > 0 {
+					total, cost = total+n, cost+l.Part.Cost
+					events <- Event{Kind: "tokens", Tokens: total, Cost: cost}
 				}
 			case "error", "retry":
 				failure = l.Error.Message

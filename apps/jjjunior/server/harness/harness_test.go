@@ -68,14 +68,15 @@ func TestClaude(t *testing.T) {
 		`{"type":"assistant","message":{"id":"a","usage":{"input_tokens":1,"cache_creation_input_tokens":2,"cache_read_input_tokens":99,"output_tokens":3}}}`,
 		`{"type":"assistant","message":{"id":"a","usage":{"input_tokens":1,"cache_creation_input_tokens":2,"output_tokens":3}}}`,
 		`{"type":"assistant","message":{"id":"b","usage":{"output_tokens":4}}}`,
-		`{"type":"result","structured_output":{"ok":true},"modelUsage":{"m":{"inputTokens":1,"cacheCreationInputTokens":2,"cacheReadInputTokens":99,"outputTokens":20}}}`,
+		`{"type":"result","structured_output":{"ok":true},"modelUsage":{"m":{"inputTokens":1,"cacheCreationInputTokens":2,"cacheReadInputTokens":99,"outputTokens":20}},"total_cost_usd":0.25}`,
+		`{"type":"assistant","message":{"id":"c","usage":{"output_tokens":2}}}`,
 	) + "grep -q 'git push' args && grep -q 'PowerShell(gh' args && grep -q 'setting-sources user' args && grep -q 'strict-mcp-config' args && grep -q 'Edit Write' args && grep -q 'Bash(glab' args && grep -q task prompt\n"
 	result, events, err := run(t, Claude{}, script, Request{Prompt: "task", Schema: json.RawMessage("{}"), Role: Reviewer})
 	if err != nil || result != `{"ok":true}` {
 		t.Fatal(result, err)
 	}
 	want := []Event{{Kind: "text", Text: "hi"}, {Kind: "tool", Text: "Bash ls"}, {Kind: "tool", Text: "Other"}, {Kind: "result", Text: "a\nb\nc\nd\ne\n…"},
-		{Kind: "error", Text: "denied"}, {Kind: "error", Text: "listed"}, {Kind: "tokens", Tokens: 6}, {Kind: "tokens", Tokens: 10}, {Kind: "tokens", Tokens: 23}}
+		{Kind: "error", Text: "denied"}, {Kind: "error", Text: "listed"}, {Kind: "tokens", Tokens: 6}, {Kind: "tokens", Tokens: 10}, {Kind: "tokens", Tokens: 23, Cost: 0.25}, {Kind: "tokens", Tokens: 25, Cost: 0.25}}
 	if !slices.Equal(events, want) {
 		t.Fatalf("%+v", events)
 	}
@@ -100,7 +101,7 @@ func TestOpenCode(t *testing.T) {
 		`{"type":"error","error":{"message":"passing"}}`,
 		`{"type":"tool_use","part":{"tool":"shell","state":{"input":{"command":"ls"},"output":"a"}}}`,
 		`{"type":"tool_use","part":{"tool":"edit","state":{"input":{"path":"a"},"error":"denied"}}}`,
-		`{"type":"step_finish","part":{"tokens":{"input":5,"output":1,"reasoning":2,"cache":{"read":99,"write":3}}}}`,
+		`{"type":"step_finish","part":{"tokens":{"input":5,"output":1,"reasoning":2,"cache":{"read":99,"write":3}},"cost":0.5}}`,
 		`{"type":"step_start"}`,
 		answer("Done {sort of}.\n"+fence+"json\n{\"ok\":{\"a\":1}}\n"+fence),
 		`{"type":"step_finish"}`,
@@ -111,7 +112,7 @@ func TestOpenCode(t *testing.T) {
 	if err != nil || result != `{"ok":{"a":1}}` {
 		t.Fatal(result, err)
 	}
-	if len(events) != 7 || events[5] != (Event{Kind: "tokens", Tokens: 11}) || events[2] != (Event{Kind: "result", Text: "a"}) || events[4] != (Event{Kind: "error", Text: "denied"}) {
+	if len(events) != 7 || events[5] != (Event{Kind: "tokens", Tokens: 11, Cost: 0.5}) || events[2] != (Event{Kind: "result", Text: "a"}) || events[4] != (Event{Kind: "error", Text: "denied"}) {
 		t.Fatalf("%+v", events)
 	}
 

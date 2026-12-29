@@ -20,7 +20,7 @@ Goals:
 
 Scope: jjjunior only facilitates the workflow. Issue retrieval, the PR/MR, CI results and comments are handled by the user's agent setup, through CLI or MCP (section 6). The user brings a configured harness and GitLab or GitHub access; jjjunior installs, configures and signs in to neither, and never calls `glab` or `gh` itself. `[R]`
 
-Non-goals for the first version `[P]`: model selection `[R]`, web or desktop GUI, webhooks, remote access, multiple users, merging PRs/MRs, stats and cost reporting.
+Non-goals for the first version `[P]`: model selection `[R]`, web or desktop GUI, webhooks, remote access, multiple users, merging PRs/MRs, stats and cost reporting beyond the cost of each step.
 
 ## 3. Code principles and layout
 
@@ -180,7 +180,7 @@ HTTP with JSON over a Unix socket in the user's cache directory, readable by tha
 | `POST /refresh`              | check for issues now                                   |
 | `GET /events`                | server-sent events: step changes and agent output      |
 
-Events follow the draft TUI: `step {id, issue, title, status, tokens}` and `output {step, kind, text}`. The server keeps a bounded output buffer per step and replays it to a client that connects.
+Events follow the draft TUI: `step {id, issue, title, status, tokens, cost}` and `output {step, kind, text}`. The server keeps a bounded output buffer per step and replays it to a client that connects.
 
 ## 10. TUI
 

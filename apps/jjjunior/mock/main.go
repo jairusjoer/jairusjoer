@@ -113,7 +113,7 @@ func seed(hub *api.Hub) {
 	hub.Publish(protocol.Event{Type: protocol.Output, Kind: "error", Text: "list issues: could not resolve host"})
 
 	step := func(issue, n, title, status string, tokens int, lines ...line) {
-		e := protocol.Event{Type: protocol.Step, ID: issue + "/" + n, Issue: issue, Title: title, Status: status, Tokens: tokens}
+		e := protocol.Event{Type: protocol.Step, ID: issue + "/" + n, Issue: issue, Title: title, Status: status, Tokens: tokens, Cost: float64(tokens) * 12e-6}
 		hub.Publish(e)
 		for _, l := range lines {
 			hub.Publish(protocol.Event{Type: protocol.Output, Step: e.ID, Kind: l.kind, Text: l.text})
@@ -155,6 +155,7 @@ func play(ctx context.Context, hub *api.Hub, every time.Duration) {
 			hub.Publish(protocol.Event{Type: protocol.Output, Step: e.ID, Kind: l.kind, Text: l.text})
 		}
 		e.Tokens += 1500
+		e.Cost += 0.02
 		hub.Publish(e)
 	}
 }

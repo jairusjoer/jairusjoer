@@ -96,11 +96,19 @@ func (m *model) rows(width int) (rows []string, index []int) {
 		}
 		title := style.Render(s.title)
 		left := marker + m.icon(s.status) + " " + title
-		right := m.duration(s)
-		if s.tokens > 0 {
-			right = count(s.tokens) + "  " + right
+		var stats []string
+		if s.cost > 0 {
+			stats = append(stats, dollars(s.cost))
 		}
-		right = dimStyle.Render(right)
+		if s.tokens > 0 {
+			stats = append(stats, count(s.tokens))
+		}
+		stats = append(stats, m.duration(s))
+		// In a narrow list the name matters more: cost goes first, then tokens.
+		for len(stats) > 1 && lipgloss.Width(left)+1+lipgloss.Width(strings.Join(stats, "  ")) > width {
+			stats = stats[1:]
+		}
+		right := dimStyle.Render(strings.Join(stats, "  "))
 		space := width - lipgloss.Width(right)
 		left = ansi.Truncate(left, max(0, space-1), "…")
 		rows = append(rows, left+strings.Repeat(" ", max(0, space-lipgloss.Width(left)))+right)

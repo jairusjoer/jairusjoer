@@ -28,13 +28,14 @@ const (
 	Tracker                 // reads and writes issues: no edits or pushes
 )
 
-// Event is a piece of agent output, or the call's token count.
+// Event is a piece of agent output, or the call's usage.
 type Event struct {
 	Kind string // text, tool, result, error or tokens
 	Text string
 	// Tokens is what the call has used so far: input, output and cache writes.
 	// Cache reads are left out, as every turn repeats them.
 	Tokens int
+	Cost   float64 // US dollars, as far as the agent reports it
 }
 
 // Result is the agent's JSON answer. The caller validates it.

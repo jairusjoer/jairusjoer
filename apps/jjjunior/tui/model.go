@@ -36,6 +36,7 @@ type step struct {
 	id, issue, title, status string
 	lines                    []string
 	tokens                   int
+	cost                     float64
 	started, ended           time.Time
 }
 
@@ -206,7 +207,7 @@ func (m *model) apply(e protocol.Event) {
 		m.byID[e.ID] = s
 		m.insert(s)
 	}
-	s.status, s.tokens = e.Status, e.Tokens
+	s.status, s.tokens, s.cost = e.Status, e.Tokens, e.Cost
 	if e.Status != protocol.Running {
 		s.ended = m.at(e.Ended)
 	} else if !ok && m.follow { // a running step is sent again as it uses tokens
@@ -343,6 +344,14 @@ func marked(i int, symbol, line string) string {
 		symbol = " "
 	}
 	return symbol + " " + line
+}
+
+// dollars formats a cost in US dollars.
+func dollars(cost float64) string {
+	if cost < 0.01 {
+		return "<$0.01"
+	}
+	return fmt.Sprintf("$%.2f", cost)
 }
 
 // count abbreviates a number of tokens.
