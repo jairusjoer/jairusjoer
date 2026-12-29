@@ -80,6 +80,26 @@ func (m *model) duration(s *step) string {
 	return elapsed(s.ended.Sub(s.started))
 }
 
+// line puts the stats of a step at the right of its name.
+func (m *model) line(left string, s *step, width int) string {
+	var stats []string
+	if s.cost > 0 {
+		stats = append(stats, dollars(s.cost))
+	}
+	if s.tokens > 0 {
+		stats = append(stats, count(s.tokens))
+	}
+	stats = append(stats, m.duration(s))
+	// In a narrow pane the name matters more: cost goes first, then tokens.
+	for len(stats) > 1 && lipgloss.Width(left)+1+lipgloss.Width(strings.Join(stats, "  ")) > width {
+		stats = stats[1:]
+	}
+	right := dimStyle.Render(strings.Join(stats, "  "))
+	space := width - lipgloss.Width(right)
+	left = ansi.Truncate(left, max(0, space-1), "…")
+	return left + strings.Repeat(" ", max(0, space-lipgloss.Width(left))) + right
+}
+
 // rows renders the step list; index maps each row to its step, or -1 for an issue header.
 func (m *model) rows(width int) (rows []string, index []int) {
 	issue := ""
@@ -95,15 +115,7 @@ func (m *model) rows(width int) (rows []string, index []int) {
 			marker, style = toolStyle.Render("▌ "), style.Bold(true)
 		}
 		title := style.Render(s.title)
-		left := marker + m.icon(s.status) + " " + title
-		right := m.duration(s)
-		if s.tokens > 0 {
-			right = count(s.tokens) + "  " + right
-		}
-		right = dimStyle.Render(right)
-		space := width - lipgloss.Width(right)
-		left = ansi.Truncate(left, max(0, space-1), "…")
-		rows = append(rows, left+strings.Repeat(" ", max(0, space-lipgloss.Width(left)))+right)
+		rows = append(rows, m.line(marker+m.icon(s.status)+" "+title, s, width))
 		index = append(index, i)
 	}
 	return rows, index
@@ -189,7 +201,7 @@ func (m *model) render() string {
 		if s.issue != "" {
 			title += bold.Render(" · " + s.issue)
 		}
-		title = ansi.Truncate(m.icon(s.status)+" "+title, m.view.Width(), "…")
+		title = m.line(m.icon(s.status)+" "+title, s, m.view.Width())
 
 		body = lipgloss.JoinHorizontal(lipgloss.Top,
 			pane(!m.outputFocus, listWidth, height, list),

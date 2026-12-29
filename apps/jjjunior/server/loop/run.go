@@ -299,7 +299,7 @@ func (j *job) agent(ctx context.Context, title string, req harness.Request, out 
 		defer close(drained)
 		for e := range events {
 			if e.Kind == "tokens" {
-				s.event.Tokens = e.Tokens
+				s.event.Tokens, s.event.Cost = e.Tokens, e.Cost
 				s.loop.Emit(s.event)
 				continue
 			}

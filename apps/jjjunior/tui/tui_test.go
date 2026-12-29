@@ -242,11 +242,28 @@ func TestTokens(t *testing.T) {
 	first := stepEvent("1", "g/p#1", "implement", protocol.Running)
 	drive(m, first)
 	drive(m, stepEvent("2", "g/p#2", "review", protocol.Running))
-	first.Tokens = 12_345
+	first.Tokens, first.Cost = 12_345, 0.421
 	drive(m, first)
-	expect(t, m, "12.3k  0s", "review · g/p#2") // an update does not take the selection
-	if count(999) != "999" || count(999_950) != "1.0M" {
-		t.Fatal(count(999), count(999_950))
+	expect(t, m, "$0.42  12.3k  0s", "review · g/p#2") // an update does not take the selection
+	if dollars(0.001) != "<$0.01" || count(999) != "999" || count(999_950) != "1.0M" {
+		t.Fatal(dollars(0.001), count(999), count(999_950))
+	}
+}
+
+func TestNarrowListKeepsTheName(t *testing.T) {
+	m := newModel(newClient("/tmp/jj-nothing-here"))
+	drive(m, tea.WindowSizeMsg{Width: 80, Height: 20})
+	e := stepEvent("1", "g/p#1", "implement", protocol.Running)
+	e.Tokens, e.Cost = 12_345, 0.42
+	drive(m, e)
+	expect(t, m, "implement")
+	if n := strings.Count(ansi.Strip(m.render()), "$0.42"); n != 1 {
+		t.Fatal("the cost belongs in the pane title only:", n)
+	}
+	drive(m, tea.WindowSizeMsg{Width: 132, Height: 20})
+	expect(t, m, "implement", "$0.42  12.3k")
+	if n := strings.Count(ansi.Strip(m.render()), "$0.42  12.3k"); n != 2 {
+		t.Fatal("not in both the list and the pane title:", n)
 	}
 }
 

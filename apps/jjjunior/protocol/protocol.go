@@ -47,12 +47,13 @@ const (
 // Event is a step changing or a piece of output. Output without a step belongs
 // to the server itself.
 type Event struct {
-	Type   string `json:"type"`
-	ID     string `json:"id,omitempty"`     // step
-	Issue  string `json:"issue,omitempty"`  // step
-	Title  string `json:"title,omitempty"`  // step
-	Status string `json:"status,omitempty"` // step
-	Tokens int    `json:"tokens,omitempty"` // step: used so far, without cache reads
+	Type   string  `json:"type"`
+	ID     string  `json:"id,omitempty"`     // step
+	Issue  string  `json:"issue,omitempty"`  // step
+	Title  string  `json:"title,omitempty"`  // step
+	Status string  `json:"status,omitempty"` // step
+	Tokens int     `json:"tokens,omitempty"` // step: used so far, without cache reads
+	Cost   float64 `json:"cost,omitempty"`   // step: US dollars, once the agent reports it
 	// Unix milliseconds, so that a client attaching late shows the right times.
 	Started int64  `json:"started,omitempty"` // step
 	Ended   int64  `json:"ended,omitempty"`   // step

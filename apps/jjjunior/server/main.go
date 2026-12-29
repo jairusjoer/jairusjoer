@@ -148,8 +148,8 @@ func listen(dir string) (net.Listener, func(), error) {
 // logEvent writes what happens to the server's own output, without agent output.
 func logEvent(out io.Writer, e protocol.Event) {
 	switch {
-	case e.Type == protocol.Step && e.Status == protocol.Running && e.Tokens > 0:
-		// Only a new token count.
+	case e.Type == protocol.Step && e.Status == protocol.Running && (e.Tokens > 0 || e.Cost > 0):
+		// Only new usage.
 	case e.Type == protocol.Step:
 		fmt.Fprintf(out, "%s %s: %s\n", e.Issue, e.Title, e.Status)
 	case e.Step == "":
