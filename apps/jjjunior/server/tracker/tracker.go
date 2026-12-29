@@ -54,7 +54,10 @@ type Change struct {
 
 // Repo is what is needed to clone a repository and branch off it.
 type Repo struct {
-	CloneURL      string
+	// CloneURLs are the URLs to clone from, tried in order: the SSH URL
+	// first, then the HTTPS one. A repository reachable only over one of the
+	// two is still cloned.
+	CloneURLs     []string
 	DefaultBranch string
 }
 

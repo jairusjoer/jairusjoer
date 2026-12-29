@@ -121,7 +121,7 @@ func (a Agent) Poll(ctx context.Context, q Query) (Snapshot, error) {
 
 // Look implements Tracker.
 func (a Agent) Look(ctx context.Context, issue Issue, column string) (Details, error) {
-	task := fmt.Sprintf("Read issue %s: its `title`, `body`, the SSH clone URL and default branch of its repository, "+
+	task := fmt.Sprintf("Read issue %s: its `title`, `body`, the clone URLs of its repository (the SSH URL first, then the HTTPS one) and its default branch, "+
 		"its open change if there is one, and its comments, oldest first, in full. `where` is \"file:line\" for a review comment "+
 		"and empty otherwise. `mergedHead` is the head commit of the latest change merged from branch issue-%d into the default branch, "+
 		"or empty if there is none.", issue.ID(), issue.Number)
@@ -131,20 +131,26 @@ func (a Agent) Look(ctx context.Context, issue Issue, column string) (Details, e
 	var out struct {
 		reply
 		Details
-		CloneURL, DefaultBranch string
+		CloneURLs     []string
+		DefaultBranch string
 	}
 	if err := a.ask(ctx, task, lookSchema, &out); err != nil {
 		return Details{}, err
 	}
 	d := out.Details
-	d.Repo = Repo{CloneURL: out.CloneURL, DefaultBranch: out.DefaultBranch}
+	d.Repo = Repo{CloneURLs: out.CloneURLs, DefaultBranch: out.DefaultBranch}
 	switch {
-	case !clonedFrom(d.Repo.CloneURL, issue.Repo):
-		return Details{}, fmt.Errorf("the agent's clone URL %q is not one of %s", d.Repo.CloneURL, issue.Repo)
+	case len(d.Repo.CloneURLs) == 0:
+		return Details{}, fmt.Errorf("the agent did not say how to clone %s", issue.Repo)
 	case !branch.MatchString(d.Repo.DefaultBranch):
 		return Details{}, fmt.Errorf("the agent's default branch %q is not valid", d.Repo.DefaultBranch)
 	case d.MergedHead != "" && !sha.MatchString(d.MergedHead):
 		return Details{}, fmt.Errorf("the agent's merged head %q is not a commit", d.MergedHead)
+	}
+	for _, url := range d.Repo.CloneURLs {
+		if !clonedFrom(url, issue.Repo) {
+			return Details{}, fmt.Errorf("the agent's clone URL %q is not one of %s", url, issue.Repo)
+		}
 	}
 	slices.SortStableFunc(d.Comments, func(a, b Comment) int { return a.CreatedAt.Compare(b.CreatedAt) })
 	return d, check(d.Change)

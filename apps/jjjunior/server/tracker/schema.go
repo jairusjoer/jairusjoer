@@ -68,11 +68,11 @@ const (
 	lookSchema = `{
   "type": "object",
   "additionalProperties": false,
-  "required": ["title", "body", "cloneUrl", "defaultBranch", "mergedHead", "comments", "error"],
+  "required": ["title", "body", "cloneUrls", "defaultBranch", "mergedHead", "comments", "error"],
   "properties": {
     "title": {"type": "string"},
     "body": {"type": "string"},
-    "cloneUrl": {"type": "string"},
+    "cloneUrls": {"type": "array", "items": {"type": "string"}},
     "defaultBranch": {"type": "string"},
     "mergedHead": {"type": "string"},
     "change": ` + changeSchema + `,

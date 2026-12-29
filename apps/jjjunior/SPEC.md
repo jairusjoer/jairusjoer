@@ -128,7 +128,7 @@ jjjunior reaches issues, PRs/MRs and CI only through the harness: each operation
 | CI      | after every push                    | wait for CI; state and failed job logs         |
 | comment | at the end of a round or run        | post the comment, move the card                |
 
-`[P]` Answers are checked before use: shape, commit SHAs, branch names, that the clone URL is the issue's repository, and that listed issues are eligible and in scope. What they say cannot be checked. If the answer to a poll lacks the marker jjjunior just wrote, the issue is left alone instead of being run again.
+`[P]` Answers are checked before use: shape, commit SHAs, branch names, that the clone URLs are the issue's repository, and that listed issues are eligible and in scope. What they say cannot be checked. If the answer to a poll lacks the marker jjjunior just wrote, the issue is left alone instead of being run again.
 
 Calls run in an empty directory, so the CLI or MCP server has to be set up for the user, not for one project.
 
@@ -192,7 +192,7 @@ One model, one view and one API client, with two screens (runs and config). Keys
 
 Dependencies:
 
-- **jjjunior runs** `git`, with SSH access to the repositories, and `claude` or `opencode`.
+- **jjjunior runs** `git`, with access to the repositories over SSH or HTTPS, and `claude` or `opencode`.
 - **The agents need** a CLI (`glab`, `gh`) or MCP server for the service, whatever the repository needs to test and lint, and `playwright-cli` for front-end work.
 - **Development needs** Go, the Charm libraries, Node, pnpm and Nx, and a Unix shell (`sh`) for the tests.
 

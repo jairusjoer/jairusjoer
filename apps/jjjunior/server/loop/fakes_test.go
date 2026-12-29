@@ -119,7 +119,7 @@ func (f *fake) Look(_ context.Context, i tracker.Issue, column string) (tracker.
 	defer done()
 	f.move(column)
 	return tracker.Details{
-		Title: i.Title, Body: f.issues[i.Number-1].Body, Repo: tracker.Repo{CloneURL: f.origin, DefaultBranch: "main"},
+		Title: i.Title, Body: f.issues[i.Number-1].Body, Repo: tracker.Repo{CloneURLs: []string{f.origin}, DefaultBranch: "main"},
 		Change: f.change(git.Branch(i.Number)), MergedHead: f.merged, Comments: slices.Clone(f.comments[i.Number]),
 	}, err
 }

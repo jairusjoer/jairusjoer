@@ -84,8 +84,10 @@ func exists(path string) bool {
 }
 
 // Prepare clones and fetches as needed and returns the issue's worktree with
-// its branch checked out and up to date.
-func (g *Git) Prepare(ctx context.Context, ref Ref, url, base string) (*Worktree, error) {
+// its branch checked out and up to date. urls are tried in order when cloning,
+// so that a repository reachable over SSH and HTTPS is cloned over whichever
+// works.
+func (g *Git) Prepare(ctx context.Context, ref Ref, urls []string, base string) (*Worktree, error) {
 	clone, dir, err := g.paths(ref)
 	if err != nil {
 		return nil, err
@@ -95,11 +97,24 @@ func (g *Git) Prepare(ctx context.Context, ref Ref, url, base string) (*Worktree
 	if !exists(filepath.Join(clone, ".git")) {
 		// Clone aside first, so that an interrupted clone is never used.
 		partial := clone + ".partial"
-		if err := errors.Join(os.RemoveAll(partial), os.RemoveAll(clone), os.MkdirAll(filepath.Dir(clone), 0o700)); err != nil {
-			return nil, err
+		if len(urls) == 0 {
+			return nil, fmt.Errorf("no clone URL for %s", ref.Repo)
 		}
-		if _, err := run(ctx, "", "clone", "--", url, partial); err != nil {
-			return nil, err
+		var attempts []error
+		cloned := false
+		for _, url := range urls {
+			if err := errors.Join(os.RemoveAll(partial), os.RemoveAll(clone), os.MkdirAll(filepath.Dir(clone), 0o700)); err != nil {
+				return nil, err
+			}
+			if _, err := run(ctx, "", "clone", "--", url, partial); err != nil {
+				attempts = append(attempts, err)
+				continue
+			}
+			cloned = true
+			break
+		}
+		if !cloned {
+			return nil, fmt.Errorf("cloning %s: %w", ref.Repo, errors.Join(attempts...))
 		}
 		config, err := os.ReadFile(filepath.Join(partial, ".git", "config"))
 		if err != nil {
