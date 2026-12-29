@@ -41,18 +41,33 @@ func (m *model) layout() {
 	m.refresh(atBottom)
 }
 
-func (m *model) icon(status string) string {
+// look is the symbol and colour of a status.
+func (m *model) look(status string) (string, lipgloss.Style) {
 	switch status {
 	case protocol.Running:
-		return toolStyle.Render(m.spin.View())
+		return m.spin.View(), toolStyle
 	case protocol.Done:
-		return brandStyle.Render("✔")
+		return "✔", okStyle
 	case protocol.Failed:
-		return errorStyle.Render("✖")
+		return "✖", errorStyle
 	case protocol.Aborted:
-		return warnStyle.Render("⊘")
+		return "⊘", warnStyle.Bold(false)
 	}
-	return dimStyle.Render("•")
+	return "•", dimStyle
+}
+
+func (m *model) icon(status string) string {
+	symbol, style := m.look(status)
+	return style.Render(symbol)
+}
+
+// name is the colour of a step's name.
+func (m *model) name(s *step) lipgloss.Style {
+	if s.status == "" {
+		return lipgloss.NewStyle() // the server is not a step with a state
+	}
+	_, style := m.look(s.status)
+	return style
 }
 
 func (m *model) duration(s *step) string {
@@ -74,10 +89,12 @@ func (m *model) rows(width int) (rows []string, index []int) {
 			rows = append(rows, "", bold.Render(ansi.TruncateLeft(issue, max(0, ansi.StringWidth(issue)-width+1), "…")))
 			index = append(index, -1, -1)
 		}
-		marker, title := "  ", s.title
+		marker := "  "
+		style := m.name(s)
 		if i == m.selected {
-			marker, title = toolStyle.Render("▌ "), bold.Render(title)
+			marker, style = toolStyle.Render("▌ "), style.Bold(true)
 		}
+		title := style.Render(s.title)
 		left := marker + m.icon(s.status) + " " + title
 		right := m.duration(s)
 		if s.tokens > 0 {
@@ -132,10 +149,10 @@ func pane(focused bool, width, height int, content string) string {
 }
 
 func (m *model) header() string {
-	state := dimStyle.Render("watching")
+	state := dimStyle.Render("• watching")
 	switch {
 	case !m.connected:
-		state = errorStyle.Render("waiting for the server…")
+		state = errorStyle.Render("✖ waiting for the server…")
 	case m.running() > 0:
 		state = toolStyle.Render(m.spin.View() + " working")
 	}
@@ -168,14 +185,11 @@ func (m *model) render() string {
 		list := strings.Join(rows[first:min(len(rows), first+height-frame)], "\n")
 
 		s := m.current()
-		title := s.title
+		title := m.name(s).Bold(true).Render(s.title)
 		if s.issue != "" {
-			title = s.issue + " · " + title
+			title += bold.Render(" · " + s.issue)
 		}
-		if s.status != "" {
-			title += " · " + s.status
-		}
-		title = ansi.Truncate(bold.Render(title), m.view.Width(), "…")
+		title = ansi.Truncate(m.icon(s.status)+" "+title, m.view.Width(), "…")
 
 		body = lipgloss.JoinHorizontal(lipgloss.Top,
 			pane(!m.outputFocus, listWidth, height, list),
@@ -187,7 +201,7 @@ func (m *model) render() string {
 	m.help.SetWidth(m.width - 1)
 	footer := " " + m.help.ShortHelpView(bindings)
 	if m.confirmAbort != "" {
-		footer = " " + warnStyle.Render("Press x again to abort the run of "+m.confirmAbort+".")
+		footer = " " + warnStyle.Render("⚠ Press x again to abort the run of "+m.confirmAbort+".")
 	}
 
 	return strings.Join([]string{m.header(), body, ansi.Truncate(footer, m.width, "…")}, "\n")

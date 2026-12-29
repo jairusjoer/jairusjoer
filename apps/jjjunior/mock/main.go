@@ -107,7 +107,9 @@ type line struct{ kind, text string }
 // seed publishes one step for every status and one line for every kind of
 // output.
 func seed(hub *api.Hub) {
-	hub.Publish(protocol.Event{Type: protocol.Output, Kind: "log", Text: "demo/repo#1 → implement (start)"})
+	hub.Publish(protocol.Event{Type: protocol.Output, Kind: "log", Text: "demo/repo#1: implementing"})
+	hub.Publish(protocol.Event{Type: protocol.Output, Kind: "log", Text: "demo/repo#1: approved"})
+	hub.Publish(protocol.Event{Type: protocol.Output, Kind: "log", Text: "demo/repo#2: needs-human"})
 	hub.Publish(protocol.Event{Type: protocol.Output, Kind: "error", Text: "list issues: could not resolve host"})
 
 	step := func(issue, n, title, status string, tokens int, lines ...line) {
@@ -123,12 +125,12 @@ func seed(hub *api.Hub) {
 		line{"result", "## Workspace\nApps live in apps/"},
 		line{"tool", "Bash pnpm nx run demo:test"},
 		line{"result", "12 tests passed"})
-	step("demo/repo#1", "2", "CI", protocol.Done, 0, line{"log", "all checks passed"})
+	step("demo/repo#1", "2", "CI", protocol.Done, 0, line{"success", "All checks passed."})
 	step("demo/repo#2", "1", "implement", protocol.Failed, 1_250_000,
 		line{"tool", "Bash pnpm nx run demo:build"},
 		line{"error", "exit status 1\nsrc/index.ts(3,1): error TS1005: ';' expected"},
 		line{"error", "claude: error_max_turns: gave up"})
-	step("demo/repo#2", "2", "review", protocol.Aborted, 900, line{"text", "Reviewing the change."})
+	step("demo/repo#2", "2", "review", protocol.Aborted, 900, line{"text", "Reviewing the change."}, line{"aborted", "context canceled"})
 	step(live.Issue, "1", live.Title, protocol.Running, 0, line{"text", "Working on a long task. Press x twice to abort it."})
 }
 

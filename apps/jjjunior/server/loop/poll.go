@@ -96,7 +96,7 @@ func (l *Loop) poll(ctx context.Context) {
 		}
 		issues = append(issues, entry)
 		if previous[id].Lane != entry.Lane {
-			l.log("%s → %s (%s)", id, decision.Lane, decision.Action)
+			l.log("%s: %s", id, decision.phrase())
 		}
 		if l.retryComment(ctx, c, t, found, decision) || decision.Action == Wait {
 			continue

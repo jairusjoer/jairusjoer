@@ -246,13 +246,13 @@ func (j *job) waitForCI(ctx context.Context, sha string) (ci tracker.CI, err err
 			}
 			id.output("error", err.Error())
 		case ci.State == tracker.CINone:
-			id.output("text", "no CI for this repository")
+			id.output("log", "no CI for this repository")
 			return ci, nil
 		case ci.State == tracker.CIFailed || ci.State == tracker.CIBlocked:
 			id.output("error", ci.Logs)
 			return ci, nil
 		case ci.State == tracker.CIPassed:
-			id.output("text", "passed")
+			id.output("success", "All checks passed.")
 			return ci, nil
 		default:
 			errorsInARow = 0

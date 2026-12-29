@@ -189,7 +189,11 @@ func (m *model) apply(e protocol.Event) {
 		if !ok {
 			s = m.steps[0]
 		}
-		s.append(format(e.Kind, e.Text)...)
+		lines := format(e.Kind, e.Text)
+		if len(s.lines) == 0 && lines[0] != "" {
+			s.append("") // every pane starts a line below its title
+		}
+		s.append(lines...)
 		if s == m.current() {
 			m.refresh(m.view.AtBottom())
 		}
@@ -305,21 +309,40 @@ func format(kind, text string) []string {
 	for i, line := range lines {
 		line = clean(line)
 		switch kind {
-		case "tool":
-			if i == 0 {
-				line = toolStyle.Render("▸ " + line)
-			}
-		case "result":
-			line = okStyle.Render("  " + line)
+		case "tool": // what went in
+			line = marked(i, toolStyle.Render("▸"), dimStyle.Render(line))
+		case "result": // what came out stays in the terminal's own colour
+			line = marked(i, toolStyle.Render("◂"), line)
+		case "success":
+			line = marked(i, okStyle.Render("✔"), line)
 		case "error":
-			line = errorStyle.Render(line)
+			line = marked(i, errorStyle.Render("✖"), line)
+		case "aborted":
+			line = marked(i, warnStyle.Bold(false).Render("⊘"), line)
+		case "log":
+			symbol := dimStyle.Render("•")
+			switch { // the verdicts a run ends with, logged as "id: state"
+			case strings.HasSuffix(line, ": approved"):
+				symbol = okStyle.Render("✔")
+			case strings.HasSuffix(line, ": needs-human"):
+				symbol = warnStyle.Bold(false).Render("⚠")
+			}
+			line = marked(i, symbol, line)
 		}
 		lines[i] = line
 	}
-	if kind == "tool" || kind == "text" {
+	if kind == "tool" || kind == "text" || kind == "success" {
 		return append([]string{""}, lines...)
 	}
 	return lines
+}
+
+// marked puts the symbol before an entry and indents what else belongs to it.
+func marked(i int, symbol, line string) string {
+	if i > 0 {
+		symbol = " "
+	}
+	return symbol + " " + line
 }
 
 // count abbreviates a number of tokens.

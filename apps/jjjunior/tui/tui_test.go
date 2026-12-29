@@ -149,7 +149,7 @@ func TestRuns(t *testing.T) {
 		drive(m, protocol.Event{Type: protocol.Output, Step: "3", Kind: kind, Text: kind + " \x1b[31mline\x07"})
 	}
 	drive(m, protocol.Event{Type: protocol.Output, Text: "from the server"})
-	expect(t, m, "working", "g/p#1", "g/p#2", "g/p#1 · CI · running", "▸ tool line", "result line")
+	expect(t, m, "working", "g/p#1", "g/p#2", ansi.Strip(m.spin.View())+" CI · g/p#1", "▸ tool line", "result line")
 	if m.steps[2].title != "CI" {
 		t.Fatal("steps of an issue are not together")
 	}
@@ -161,9 +161,9 @@ func TestRuns(t *testing.T) {
 
 	drive(m, stepEvent("4", "g/p#1", "review", protocol.Running))
 	press(m, "up", "k")
-	expect(t, m, "g/p#1 · implement · done")
+	expect(t, m, "✔ implement · g/p#1")
 	press(m, "down", "j", "f")
-	expect(t, m, "g/p#1 · review · running")
+	expect(t, m, ansi.Strip(m.spin.View())+" review · g/p#1")
 	press(m, "tab", "g", "G", "up", "down", "tab")
 
 	press(m, "r")
@@ -244,7 +244,7 @@ func TestTokens(t *testing.T) {
 	drive(m, stepEvent("2", "g/p#2", "review", protocol.Running))
 	first.Tokens = 12_345
 	drive(m, first)
-	expect(t, m, "12.3k  0s", "g/p#2 · review") // an update does not take the selection
+	expect(t, m, "12.3k  0s", "review · g/p#2") // an update does not take the selection
 	if count(999) != "999" || count(999_950) != "1.0M" {
 		t.Fatal(count(999), count(999_950))
 	}
@@ -338,5 +338,18 @@ func TestRunProgram(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("did not quit")
+	}
+}
+
+func TestSymbols(t *testing.T) {
+	for _, c := range []struct{ kind, text, want string }{
+		{"log", "g/p#1: approved", "✔ g/p#1: approved"},
+		{"log", "g/p#1: needs-human", "⚠ g/p#1: needs-human"},
+		{"log", "g/p#1: implementing", "• g/p#1: implementing"},
+		{"aborted", "context canceled", "⊘ context canceled"},
+	} {
+		if got := ansi.Strip(strings.Join(format(c.kind, c.text), "\n")); got != c.want {
+			t.Errorf("format(%q, %q) = %q, want %q", c.kind, c.text, got, c.want)
+		}
 	}
 }
