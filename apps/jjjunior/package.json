@@ -1,23 +1,23 @@
 {
   "name": "jjjunior",
-  "type": "module",
   "version": "0.0.11",
   "private": true,
-  "engines": {
-    "node": ">=26"
+  "nx": {
+    "targets": {
+      "dev": {
+        "continuous": true
+      },
+      "preview": {
+        "continuous": true
+      }
+    }
   },
   "scripts": {
-    "dev": "node --env-file-if-exists=.env src/main.ts",
-    "stats": "node --env-file-if-exists=.env src/stats.ts",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test --experimental-test-coverage --test-coverage-lines=90"
-  },
-  "devDependencies": {
-    "@types/node": "catalog:",
-    "typescript": "catalog:"
-  },
-  "dependencies": {
-    "@effect/platform-node": "^4.1.5",
-    "effect": "^4.1.5"
+    "dev": "node scripts.mjs dev",
+    "preview": "node scripts.mjs preview",
+    "build": "go build -o dist/ ./server ./tui",
+    "typecheck": "go vet ./...",
+    "test": "node scripts.mjs test",
+    "test:platforms": "node scripts.mjs test"
   }
 }

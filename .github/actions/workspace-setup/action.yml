@@ -1,6 +1,6 @@
 name: Workspace Setup
 description: >-
-  Set up pnpm and Node.js and install the workspace with a frozen lockfile.
+  Set up pnpm, Node.js and Go, and install the workspace with a frozen lockfile.
   Callers must run actions/checkout before this action, since local actions
   are resolved from the (initially empty) runner workspace.
 
@@ -16,6 +16,12 @@ runs:
       with:
         node-version-file: .nvmrc
         cache: pnpm
+
+    - name: Set up Go
+      uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+      with:
+        go-version-file: .go-version
+        cache-dependency-path: '**/go.sum'
 
     - name: Install dependencies
       run: pnpm install --frozen-lockfile

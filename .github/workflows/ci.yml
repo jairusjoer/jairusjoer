@@ -121,3 +121,33 @@ jobs:
             apps/**/test-results
           if-no-files-found: ignore
           retention-days: 7
+
+  # Projects that ship native programs opt in with a `test:platforms` target;
+  # Linux is covered by `test`.
+  platforms:
+    name: test:platforms (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest
+          - windows-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
+
+      - name: Set up workspace
+        uses: ./.github/actions/workspace-setup
+
+      - name: Derive appropriate SHAs for `nx affected` commands
+        if: github.event_name == 'pull_request'
+        uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5
+
+      - name: Run test:platforms
+        shell: bash
+        run: pnpm exec nx $NX_SCOPE -t test:platforms -c check
