@@ -134,7 +134,7 @@ func TestRuns(t *testing.T) {
 		t.Fatal("drawn without a size")
 	}
 	drive(m, tea.WindowSizeMsg{Width: 120, Height: 20})
-	expect(t, m, "waiting for the server")
+	expect(t, m, "no server")
 	drive(m, connectedMsg{})
 	drive(m, m.loadStatus())
 	drive(m, statusTickMsg{})
@@ -199,7 +199,7 @@ func TestRuns(t *testing.T) {
 		t.Fatal(len(m.current().lines))
 	}
 	drive(m, disconnectedMsg{})
-	expect(t, m, "waiting for the server")
+	expect(t, m, "no server")
 	drive(m, connectedMsg{})
 	if len(m.steps) != 1 {
 		t.Fatal("steps kept across a reconnect")
